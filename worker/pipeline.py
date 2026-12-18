@@ -203,6 +203,73 @@ def run_mmgbsa(ctx: Ctx, ligand_mol, max_frames: int = 100):
             f.write(",".join(f"{v:.4f}" for v in r) + "\n")
     dg = np.array([r[4] for r in rows])
     ctx.log(f"MM-GBSA on {len(rows)} frames: {dg.mean():.1f} +/- {dg.std():.1f} kJ/mol")
+    try:
+        residue_interaction_energies(ctx, parts["complex"][0].getSystem(), pdb.topology, traj)
+    except Exception as e:
+        ctx.log(f"Per-residue energies skipped: {e}")
+
+
+def residue_interaction_energies(ctx: Ctx, system, topology, traj):
+    """Which residues hold the ligand, and how strongly, in kJ/mol.
+
+    For every protein residue this sums the Coulomb and Lennard-Jones energy between its atoms
+    and the ligand's, straight from the force field, and averages over the frames. It is a
+    gas-phase interaction energy, not a split of the binding free energy: water screening and
+    entropy are left out, so read it as a ranking of the pocket, not as per-residue affinities.
+    """
+    import numpy as np
+
+    nb = next((system.getForce(i) for i in range(system.getNumForces())
+               if isinstance(system.getForce(i), mm.NonbondedForce)), None)
+    if nb is None:
+        ctx.log("Per-residue energies skipped: no nonbonded force")
+        return
+    atoms = list(topology.atoms())
+    q = np.empty(len(atoms))
+    sig = np.empty(len(atoms))
+    eps = np.empty(len(atoms))
+    for i in range(len(atoms)):
+        c, s_, e_ = nb.getParticleParameters(i)
+        q[i] = c.value_in_unit(u.elementary_charge)
+        sig[i] = s_.value_in_unit(u.nanometer)
+        eps[i] = e_.value_in_unit(u.kilojoule_per_mole)
+
+    lig = np.array([a.index for a in atoms if a.residue.name == "LIG"], dtype=int)
+    if not len(lig):
+        return
+    residues = [r for r in topology.residues() if r.name != "LIG" and any(a.element is not None for a in r.atoms())]
+    if not residues:
+        return
+    ONE_4PI_EPS0 = 138.935456  # kJ nm / (mol e^2)
+    ql, sl, el = q[lig], sig[lig], eps[lig]
+
+    totals = {r.index: [] for r in residues}
+    for f in range(traj.n_frames):
+        xyz = traj.xyz[f]
+        pl = xyz[lig]
+        for r in residues:
+            idx = np.array([a.index for a in r.atoms()], dtype=int)
+            d = np.linalg.norm(xyz[idx][:, None, :] - pl[None, :, :], axis=-1)
+            np.clip(d, 1e-3, None, out=d)
+            coul = ONE_4PI_EPS0 * np.outer(q[idx], ql) / d
+            s_ij = (sig[idx][:, None] + sl[None, :]) / 2.0
+            e_ij = np.sqrt(np.outer(eps[idx], el))
+            sr6 = (s_ij / d) ** 6
+            lj = 4.0 * e_ij * (sr6 * sr6 - sr6)
+            totals[r.index].append(float(coul.sum() + lj.sum()))
+
+    rows = []
+    for r in residues:
+        v = np.array(totals[r.index])
+        if not len(v) or abs(v.mean()) < 0.05:
+            continue
+        rows.append((f"{r.name}{r.id}", float(v.mean()), float(v.std())))
+    rows.sort(key=lambda t: t[1])
+    with open(os.path.join(ctx.path("results"), "residue_energy.csv"), "w") as f:
+        f.write("residue,mean_kJmol,sd_kJmol\n")
+        for name, m, sd in rows:
+            f.write(f"{name},{m:.3f},{sd:.3f}\n")
+    ctx.log(f"Per-residue interaction energies for {len(rows)} residues")
 
 
 # ----------------------------------------------------------------------------

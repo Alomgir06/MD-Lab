@@ -24,7 +24,11 @@ import mdtraj as md  # noqa: E402
 import numpy as np  # noqa: E402
 
 DPI = 300
-VECTOR_FORMATS = ("pdf", "svg", "eps")
+REPORT_DPI = 150  # pages of the PDF report; the standalone PNGs stay at 300 dpi
+# EPS is not written here: it is large (about 11 MB a run) and MD Lab builds it from the PNG
+# on demand when someone asks for it. Set MDLAB_VECTOR_FORMATS=pdf,svg,eps to write it anyway.
+VECTOR_FORMATS = tuple(f.strip().lower() for f in
+                       os.environ.get("MDLAB_VECTOR_FORMATS", "pdf,svg").split(",") if f.strip())
 KT_300 = 2.494  # kJ/mol at 300 K
 C1, C2, C3, C4 = "#0d9488", "#f59e0b", "#6366f1", "#e11d48"
 plt.rcParams.update({
@@ -44,7 +48,7 @@ class Figs:
 
     def save(self, fig, name, title, group, caption, csv_name=None):
         fig.savefig(self.path(name), dpi=DPI, bbox_inches="tight")
-        # Vector copies for journals (any size, sharp text): PDF, SVG and EPS.
+        # Vector copies for journals (any size, sharp text).
         stem = name.rsplit(".", 1)[0]
         for ext in VECTOR_FORMATS:
             try:
@@ -183,6 +187,110 @@ def a_rmsd2d(F, traj, bb):
     F.save(fig, "rmsd2d.png", "Pairwise backbone RMSD", "Conformations",
            "RMSD between every pair of frames. Square blocks on the diagonal are long-lived conformations.", "rmsd2d.csv")
     return sub, mat
+
+
+def _block_sem(x, max_blocks=None):
+    """Standard error of the mean from block averaging.
+
+    MD frames are correlated, so sd/sqrt(n) is far too small. Averaging over blocks of
+    growing length and watching the error settle gives an honest error bar. Returns the
+    block sizes, the SEM for each, and the plateau value (the mean of the last third).
+    """
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    if n < 20:
+        return np.array([]), np.array([]), float(x.std(ddof=1) / max(np.sqrt(n), 1)) if n > 1 else 0.0
+    sizes, sems = [], []
+    size = 1
+    while size <= n // 5:
+        nb = n // size
+        means = x[: nb * size].reshape(nb, size).mean(axis=1)
+        sizes.append(size)
+        sems.append(float(means.std(ddof=1) / np.sqrt(nb)))
+        size = max(size + 1, int(size * 1.4))
+    sizes, sems = np.array(sizes), np.array(sems)
+    if max_blocks:
+        sizes, sems = sizes[:max_blocks], sems[:max_blocks]
+    plateau = float(np.mean(sems[-max(len(sems) // 3, 1):])) if len(sems) else 0.0
+    return sizes, sems, plateau
+
+
+def _halves(x):
+    """Mean of the first and the second half, and the difference."""
+    h = len(x) // 2
+    a, b = float(np.mean(x[:h])), float(np.mean(x[h:]))
+    return a, b, b - a
+
+
+def a_convergence(F, t, rmsd, rg, out):
+    """Has the simulation settled, and how big is the error on its averages?
+
+    Three checks: the running mean stops drifting, the two halves agree, and the
+    block-averaging error settles. Everything here is written to convergence.csv.
+    """
+    if rmsd is None or len(rmsd) < 20:
+        F.log("Too few frames for a convergence check")
+        return
+    rmsd = np.asarray(rmsd, dtype=float)
+    n = len(rmsd)
+    run_mean = np.cumsum(rmsd) / np.arange(1, n + 1)
+    a, b, diff = _halves(rmsd)
+    sizes, sems, sem = _block_sem(rmsd)
+    # Slope over the last half, in A per ns: a flat plateau is close to zero.
+    h = n // 2
+    slope = float(np.polyfit(t[h:], rmsd[h:], 1)[0]) if (n - h) > 2 and len(t) == n else 0.0
+    block_n = 5
+    bs = n // block_n
+    blocks = rmsd[: bs * block_n].reshape(block_n, bs).mean(axis=1) if bs else np.array([])
+
+    settled = abs(diff) < max(2 * sem, 0.2) and abs(slope) < 0.1
+    out["rmsd_sem_A"] = round(sem, 3)
+    out["rmsd_half1_A"] = round(a, 3)
+    out["rmsd_half2_A"] = round(b, 3)
+    out["rmsd_drift_A_per_ns"] = round(slope, 4)
+    out["converged"] = bool(settled)
+    out["convergence_note"] = (
+        "The RMSD has settled: the two halves agree within the error and there is little drift."
+        if settled else
+        "The RMSD is still drifting. Treat the averages as provisional and run longer if you can.")
+    if len(blocks):
+        out["rmsd_block_sd_A"] = round(float(blocks.std(ddof=1)), 3)
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.6, 3.0))
+    ax = axes[0]
+    ax.plot(t, rmsd, color=C1, lw=0.8, alpha=0.45, label="RMSD")
+    ax.plot(t, run_mean, color=C4, lw=1.6, label="Running mean")
+    if len(blocks):
+        centres = (np.arange(block_n) + 0.5) * bs
+        centres = np.clip(centres.astype(int), 0, n - 1)
+        ax.plot(t[centres], blocks, "o", color=C3, ms=5, label=f"{block_n} block means")
+    ax.set_xlabel("Time (ns)")
+    ax.set_ylabel("RMSD (A)")
+    ax.set_title("Has it settled?")
+    ax.legend(fontsize=7)
+    ax = axes[1]
+    if len(sizes):
+        ax.plot(sizes, sems, color=C2, lw=1.4, marker="o", ms=3)
+        ax.axhline(sem, color="#334155", lw=1, ls="--")
+        ax.set_xscale("log")
+    ax.set_xlabel("Block size (frames)")
+    ax.set_ylabel("SEM (A)")
+    ax.set_title(f"Error on the mean: {sem:.3f} A")
+    fig.tight_layout()
+    _csv(F.path("convergence.csv"),
+         ["block_size_frames", "sem_A"], [sizes, sems])
+    verdict = "settled" if settled else "still drifting"
+    F.save(fig, "convergence.png", "Convergence check", "Stability",
+           f"Left: the running mean of the RMSD and five block means. Right: the error on the mean against block "
+           f"size; it settles at {sem:.3f} A, which is the honest error bar. First half {a:.2f} A, second half "
+           f"{b:.2f} A, drift {slope:+.3f} A/ns. Verdict: {verdict}.",
+           "convergence.csv")
+
+    if rg is not None and len(rg) == n:
+        ra, rbh, rdiff = _halves(np.asarray(rg, dtype=float))
+        _, _, rsem = _block_sem(rg)
+        out["rg_sem_A"] = round(rsem, 3)
+        out["rg_drift_A"] = round(rdiff, 3)
 
 
 def a_pca(F, traj, ca, out):
@@ -449,6 +557,214 @@ def a_ligand(F, traj, t, out):
             ["time_ns", "ligand_sasa_A2"])
 
 
+APOLAR = {"ALA", "VAL", "LEU", "ILE", "MET", "PHE", "TRP", "PRO", "TYR", "CYS"}
+AROMATIC_RINGS = {
+    "PHE": ["CG", "CD1", "CD2", "CE1", "CE2", "CZ"],
+    "TYR": ["CG", "CD1", "CD2", "CE1", "CE2", "CZ"],
+    "TRP": ["CD2", "CE2", "CE3", "CZ2", "CZ3", "CH2"],
+    "HIS": ["CG", "ND1", "CD2", "CE1", "NE2"],
+    "HIE": ["CG", "ND1", "CD2", "CE1", "NE2"],
+    "HID": ["CG", "ND1", "CD2", "CE1", "NE2"],
+    "HIP": ["CG", "ND1", "CD2", "CE1", "NE2"],
+}
+POS_GROUPS = {"ARG": ["NH1", "NH2", "NE"], "LYS": ["NZ"], "HIP": ["ND1", "NE2"]}
+NEG_GROUPS = {"ASP": ["OD1", "OD2"], "GLU": ["OE1", "OE2"]}
+
+
+def _ligand_rings(top, lig_heavy):
+    """Five- and six-membered rings of the ligand, from its bond graph.
+
+    Only rings made of carbon and nitrogen that are close to flat are kept, which is a
+    good enough test for an aromatic ring without needing RDKit.
+    """
+    heavy = set(int(i) for i in lig_heavy)
+    nb = {i: set() for i in heavy}
+    for a, b in top.bonds:
+        ia, ib = int(a.index), int(b.index)
+        if ia in heavy and ib in heavy:
+            nb[ia].add(ib)
+            nb[ib].add(ia)
+    rings, seen = [], set()
+
+    def walk(start, node, path):
+        if len(path) > 6:
+            return
+        for nxt in nb[node]:
+            if nxt == start and len(path) in (5, 6):
+                key = frozenset(path)
+                if key not in seen:
+                    seen.add(key)
+                    rings.append(sorted(path))
+            elif nxt not in path:
+                walk(start, nxt, path + [nxt])
+
+    for i in sorted(heavy):
+        if len(nb[i]) >= 2:
+            walk(i, i, [i])
+        if len(rings) > 8:
+            break
+    out = []
+    for r in rings:
+        syms = [top.atom(i).element.symbol for i in r]
+        if all(sy in ("C", "N") for sy in syms):
+            out.append(np.array(r, dtype=int))
+    return out[:6]
+
+
+def _flat(xyz, idx, tol=0.09):
+    """Is this ring close to planar? Distance of each atom from the best-fit plane, in nm."""
+    pts = xyz[idx]
+    c = pts.mean(axis=0)
+    u_, s_, vt = np.linalg.svd(pts - c)
+    return float(np.abs((pts - c) @ vt[2]).max()) < tol
+
+
+def a_interactions(F, traj, out):
+    """A per-residue interaction fingerprint of the pocket, like PLIP's table.
+
+    For every frame it records which residues make a hydrogen bond, a hydrophobic contact,
+    an ionic contact or a pi-stack with the ligand, then reports how often each one does,
+    as a percentage of the frames. Occupancy, not strength.
+    """
+    top = traj.topology
+    lig = top.select("resname LIG")
+    lig_heavy = top.select("resname LIG and not element H")
+    if not len(lig_heavy):
+        return
+    ligset = set(int(i) for i in lig)
+    nf = traj.n_frames
+    kinds = ("hbond", "hydrophobic", "ionic", "pistack")
+    tally = {}
+
+    def hit(res, kind, frame):
+        tally.setdefault(res.index, {k: set() for k in kinds})[kind].add(frame)
+
+    # Hydrogen bonds, frame by frame
+    for f, frame in enumerate(md.wernet_nilsson(traj)):
+        for d, _h, a in frame:
+            d, a = int(d), int(a)
+            if (d in ligset) == (a in ligset):
+                continue
+            other = a if d in ligset else d
+            hit(top.atom(other).residue, "hbond", f)
+
+    # Hydrophobic: ligand carbon within 4.0 A of an apolar side-chain carbon
+    lig_c = np.array([int(i) for i in lig_heavy if top.atom(int(i)).element.symbol == "C"], dtype=int)
+    prot_c = np.array([a.index for a in top.atoms
+                       if a.residue.name in APOLAR and a.element.symbol == "C"
+                       and a.name not in ("C", "CA", "N", "O")], dtype=int)
+    if len(lig_c) and len(prot_c):
+        pairs = np.array([(i, j) for i in prot_c for j in lig_c], dtype=int)
+        d = md.compute_distances(traj, pairs) * 10
+        close = d < 4.0
+        for k, (i, _j) in enumerate(pairs):
+            res = top.atom(int(i)).residue
+            for f in np.nonzero(close[:, k])[0]:
+                hit(res, "hydrophobic", int(f))
+
+    # Ionic: charged ligand O/N within 4.0 A of a charged side-chain group
+    lig_pol = np.array([int(i) for i in lig_heavy if top.atom(int(i)).element.symbol in ("O", "N")], dtype=int)
+    charged = np.array([a.index for a in top.atoms
+                        if a.name in POS_GROUPS.get(a.residue.name, []) + NEG_GROUPS.get(a.residue.name, [])],
+                       dtype=int)
+    if len(lig_pol) and len(charged):
+        pairs = np.array([(i, j) for i in charged for j in lig_pol], dtype=int)
+        d = md.compute_distances(traj, pairs) * 10
+        close = d < 4.0
+        for k, (i, _j) in enumerate(pairs):
+            res = top.atom(int(i)).residue
+            for f in np.nonzero(close[:, k])[0]:
+                hit(res, "ionic", int(f))
+
+    # pi-stacking: ring centroids within 5.5 A, both rings flat
+    rings = _ligand_rings(top, lig_heavy)
+    prot_rings = []
+    for r in top.residues:
+        names = AROMATIC_RINGS.get(r.name)
+        if not names:
+            continue
+        idx = [a.index for a in r.atoms if a.name in names]
+        if len(idx) >= 5:
+            prot_rings.append((r, np.array(idx, dtype=int)))
+    if rings and prot_rings:
+        for f in range(nf):
+            xyz = traj.xyz[f]
+            lcent = [(xyz[ri].mean(axis=0), ri) for ri in rings]
+            for r, pidx in prot_rings:
+                pc = xyz[pidx].mean(axis=0)
+                for lc, ri in lcent:
+                    if np.linalg.norm(pc - lc) * 10 < 5.5 and _flat(xyz, ri) and _flat(xyz, pidx):
+                        hit(r, "pistack", f)
+                        break
+
+    if not tally:
+        F.log("No ligand interactions found")
+        return
+    rows = []
+    for ridx, d in tally.items():
+        pct = {k: len(d[k]) / nf * 100 for k in kinds}
+        any_pct = len(set().union(*d.values())) / nf * 100
+        rows.append((str(top.residue(ridx)), pct, any_pct))
+    rows.sort(key=lambda r: -r[2])
+    rows = [r for r in rows if r[2] >= 5.0][:20]
+    if not rows:
+        return
+    _csv(F.path("interactions.csv"),
+         ["residue", "hbond_pct", "hydrophobic_pct", "ionic_pct", "pistack_pct", "any_pct"],
+         [[r[0] for r in rows]] + [[r[1][k] for r in rows] for k in kinds] + [[r[2] for r in rows]])
+
+    names = [r[0] for r in rows]
+    fig, ax = plt.subplots(figsize=(7.2, 3.4))
+    bottom = np.zeros(len(rows))
+    colours = {"hbond": C1, "hydrophobic": C2, "ionic": C4, "pistack": C3}
+    labels = {"hbond": "Hydrogen bond", "hydrophobic": "Hydrophobic", "ionic": "Ionic", "pistack": "pi-stacking"}
+    for k in kinds:
+        vals = np.array([r[1][k] for r in rows])
+        if vals.max() <= 0:
+            continue
+        ax.bar(names, vals, bottom=bottom, color=colours[k], label=labels[k])
+        bottom += vals
+    ax.set_ylabel("Occupancy (% of frames)")
+    ax.set_title("Per-residue interaction fingerprint")
+    ax.legend(fontsize=7, ncol=4)
+    plt.setp(ax.get_xticklabels(), rotation=60, ha="right", fontsize=7)
+    top_names = ", ".join(names[:3])
+    out["interaction_residues"] = len(rows)
+    out["interaction_top"] = top_names
+    F.save(fig, "interactions.png", "Per-residue interaction fingerprint", "Ligand",
+           f"How often each residue makes each kind of interaction with the ligand, as a percentage of the frames. "
+           f"Bars can add to more than 100% because one residue can make several at once. Most persistent: "
+           f"{top_names}. Geometric criteria: hydrogen bonds by Wernet-Nilsson, hydrophobic and ionic contacts "
+           f"within 4.0 A, pi-stacking with ring centroids within 5.5 A.",
+           "interactions.csv")
+
+
+def a_residue_energy(F, out):
+    """Bar chart of the per-residue interaction energies the pipeline wrote, if it did."""
+    p = F.path("residue_energy.csv")
+    if not os.path.exists(p):
+        return
+    rows = list(csv.DictReader(open(p)))
+    if not rows:
+        return
+    rows = sorted(rows, key=lambda r: float(r["mean_kJmol"]))[:15]
+    names = [r["residue"] for r in rows]
+    mean = np.array([float(r["mean_kJmol"]) for r in rows])
+    sd = np.array([float(r["sd_kJmol"]) for r in rows])
+    fig, ax = plt.subplots(figsize=(7.0, 3.2))
+    ax.bar(names, mean, yerr=sd, color=C1, error_kw={"lw": 0.8, "ecolor": "#334155"})
+    ax.axhline(0, color="#334155", lw=0.8)
+    ax.set_ylabel("Interaction energy (kJ/mol)")
+    ax.set_title("Per-residue interaction energy with the ligand")
+    plt.setp(ax.get_xticklabels(), rotation=60, ha="right", fontsize=7)
+    out["residue_energy_best"] = names[0] if names else ""
+    F.save(fig, "residue_energy.png", "Per-residue interaction energy", "Ligand",
+           "Coulomb plus Lennard-Jones energy between each residue and the ligand, averaged over the MM-GBSA frames, "
+           "with the spread as error bars. More negative means a stronger pull. This is a gas-phase interaction "
+           "energy, so read it as a ranking of the pocket and not as a split of the binding free energy.",
+           "residue_energy.csv")
+
+
 def a_mmgbsa(F, out):
     p = F.path("mmgbsa.csv")
     if not os.path.exists(p):
@@ -460,9 +776,12 @@ def a_mmgbsa(F, out):
     dg = np.array([float(r["dG_bind_kJmol"]) for r in rows])
     out["mmgbsa_dG_mean_kJmol"] = float(dg.mean())
     out["mmgbsa_dG_sd_kJmol"] = float(dg.std())
+    _, _, sem = _block_sem(dg)
+    out["mmgbsa_dG_sem_kJmol"] = round(sem, 2)
     fig, ax = plt.subplots(figsize=(6.4, 3.2))
     ax.plot(tt, dg, color=C4, lw=1.2, marker="o", ms=2.5)
-    ax.axhline(dg.mean(), color="#334155", lw=1, ls="--", label=f"Mean {dg.mean():.1f} ± {dg.std():.1f} kJ/mol")
+    ax.axhline(dg.mean(), color="#334155", lw=1, ls="--",
+               label=f"Mean {dg.mean():.1f} kJ/mol (SD {dg.std():.1f}, error on the mean {sem:.1f})")
     ax.set_xlabel("Time (ns)")
     ax.set_ylabel("ΔG bind (kJ/mol)")
     ax.set_title("MM-GBSA binding energy (GBn2, no entropy)")
@@ -536,7 +855,8 @@ def write_report(F, out, title="MD Lab analysis report"):
             ax.axis("off")
             fig.text(0.06, 0.94, it["title"], fontsize=14, weight="bold")
             fig.text(0.06, 0.25, it["caption"], fontsize=10, wrap=True)
-            pdf.savefig(fig)
+            # 150 dpi keeps the report readable on screen and in print while roughly halving its size.
+            pdf.savefig(fig, dpi=REPORT_DPI)
             plt.close(fig)
 
 
@@ -588,12 +908,15 @@ def analyse(results_dir: str, has_ligand: bool = False, log=print) -> dict:
         F.run("Clusters", a_clusters, F, r2[0], r2[1], out)
     proj = F.run("PCA", a_pca, F, traj, ca, out)
     F.run("FEL", a_fel, F, proj, rmsd, rg)
+    F.run("Convergence", a_convergence, F, t, rmsd, rg, out)
     F.run("DCCM", a_dccm, F, traj, ca)
     F.run("DSSP", a_dssp, F, ptraj, out)
     F.run("Contacts", a_contacts, F, traj, ca)
     if has_ligand:
         F.run("Ligand", a_ligand, F, traj, t, out)
+        F.run("Interactions", a_interactions, F, traj, out)
         F.run("MM-GBSA", a_mmgbsa, F, out)
+        F.run("Residue energies", a_residue_energy, F, out)
     F.run("Thermodynamics", a_thermo, F, out)
 
     traj[-1].save_pdb(F.path("final_solute.pdb"))
