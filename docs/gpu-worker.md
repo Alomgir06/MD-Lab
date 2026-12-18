@@ -25,6 +25,14 @@ modal app stop mdlab-worker          # stop everything
 
 Faster GPU: `export MDLAB_MODAL_GPU=L4` (or `A10`) before `modal deploy`.
 
+**After changing anything in `worker/`, run `modal deploy modal_worker.py` again.** The site and the worker
+are deployed separately, so a new analysis or protocol reaches running jobs only once the worker is
+redeployed. Jobs already finished keep the figures they were analysed with.
+
+Figures: each one is written as a 300 dpi PNG plus vector copies, `pdf,svg` by default. EPS is left out
+because it is large (about 11 MB a run) and the website builds it from the PNG on request; set
+`MDLAB_VECTOR_FORMATS=pdf,svg,eps` in the `mdlab` secret to store it as well.
+
 ## Self-hosted (university GPU, lab PC, rented GPU)
 
 ```bash

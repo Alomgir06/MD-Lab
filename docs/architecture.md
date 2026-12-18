@@ -30,10 +30,25 @@ Sample results, the team photo and other large media are uploaded the same way a
 - FastAPI + Jinja2, one file. Runs on SQLite + local files (`MDLAB_DATA_DIR`) when `DATABASE_URL` is not
   set, or on Postgres when it is (Vercel).
 - Accounts with salted password hashes, signed session cookies, CSRF token on every form.
+- Email confirmation, password reset and job-finished notices are sent through one `send_mail()` that takes
+  either a Resend API key or any SMTP server. With neither set, every page that would send says so plainly
+  and nothing breaks. One-time links are stored as hashes in `tokens` and cannot be reused.
+- Rate limits (`rate_log`): signups and job submissions per hour, and failed logins per address and per IP.
+  They fail open, so a database hiccup never locks anybody out.
 - Job form validates inputs, counts free and paid nanoseconds, and queues the job.
-- Paid jobs are claimed first; GROMACS jobs only go to workers that report GROMACS.
+- Paid jobs are claimed first; GROMACS jobs only go to workers that report GROMACS. The submit form offers
+  an engine only when some worker has registered it (`engine_availability()`, cached for a minute), so
+  nobody can queue a run that nothing can pick up.
 - Failed runs are refunded in full; cancelled runs get the unused share back.
-- Results are kept 30 days (`result_retention_days`), the free database holds 500 MB.
+- Results are kept 30 days (`result_retention_days`), the free database holds 500 MB. Housekeeping runs in
+  two stages: after `trajectory_retention_days` the heavy files of a job (trajectory, multi-model PDB) are
+  trimmed and the job is marked `trimmed`; after `result_retention_days` the rest goes. A job over
+  `job_result_cap_mb` is trimmed as soon as it finishes, and submissions pause when the database passes
+  `storage_cap_mb`, with the state on `/admin`.
+- A job can be shared read-only: `share_token` on the job, served at `/s/<token>` by the same
+  `job_view()` the owner's page uses, with `shared=True` hiding the sidebar and every control.
+- `inputs.zip` per job rebuilds what was run: the prepared structure, the parameters, a `run_openmm.py`
+  generated from the same protocol as `worker/pipeline.py`, and GROMACS `.mdp` files.
 - Export routes make JPG/TIFF/XLSX/TSV/XVG/TXT on request from the stored PNG/CSV.
 
 ## Worker (worker/)
@@ -44,6 +59,6 @@ Sample results, the team photo and other large media are uploaded the same way a
 | `convert.py` | Turns any accepted upload format into `protein.pdb`/`.cif` and a protonated `ligand.sdf` |
 | `pipeline.py` | OpenMM protocol (PDBFixer, OpenFF/GAFF ligands, solvation, NVT, NPT, production) |
 | `pipeline_gromacs.py` | GROMACS protocol (pdb2gmx → EM → NVT → NPT → production) |
-| `analysis.py` | MDTraj analysis: 20+ plots (PNG/PDF/SVG/EPS), CSV data, structures, PDF report |
+| `analysis.py` | MDTraj analysis: 20+ plots (PNG at 300 dpi + PDF/SVG), CSV data, structures, PDF report, convergence check, protein-ligand interaction fingerprint |
 | `modal_worker.py` | Runs the worker on Modal GPUs, started automatically when jobs are queued |
 | `environment.yml` | Conda environment for a self-hosted worker |

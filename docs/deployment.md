@@ -19,13 +19,15 @@ None of these are in this repository. Keep a copy in a password manager.
 |---|---|---|
 | `DATABASE_URL` | Vercel | Supabase Postgres connection |
 | `MDLAB_SECRET` | Vercel | Signs session cookies |
-| `MDLAB_WORKER_TOKEN` | Vercel **and** Modal secret `mdlab` | Lets GPU workers talk to the site |
+| `MDLAB_WORKER_TOKEN` | Vercel **and** Modal secret `mdlab` | Lets GPU workers talk to the site. Comma-separated to rotate: put `old,new` on the site, move the workers to `new` one at a time, then drop `old`. Keep it a Vercel **Sensitive** variable so its value cannot be read back. |
 | `MDLAB_ADMIN_EMAIL`, `MDLAB_ADMIN_PASSWORD` | Vercel | The admin account, created at start-up |
 | `MDLAB_CODE_SHA256` | Vercel | sha256 of the approved site bundle |
 | `MDLAB_ASSET_SHA256` | Vercel | sha256 of the approved media bundles |
 | `MDLAB_PUBLIC_URL` | Vercel | Public address for payment return links |
 | `MDLAB_PAID_PACKS` | Vercel | `0` keeps paid packs as "coming soon" |
 | `MDLAB_BKASH_NUMBER`, `MDLAB_NAGAD_NUMBER`, `MDLAB_ROCKET_NUMBER` | Vercel | Manual mobile-banking payments |
+| `MDLAB_RESEND_API_KEY` *or* `MDLAB_SMTP_*` | Vercel | Sends confirmation, password-reset and job-finished email. With neither set, the site says sending is off and keeps working. |
+| `MDLAB_MAIL_FROM` | Vercel | The From address; the provider must have verified it |
 | `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX` | Vercel | Card/mobile gateway (when live) |
 | `MDLAB_SERVER` | Modal secret `mdlab` | The site address the worker calls |
 
@@ -58,6 +60,20 @@ vercel deploy --prod
 Vercel can be linked to this repository (Project → Settings → Git). Because the site runs from an uploaded
 bundle, a push would only redeploy the loader; step 4 above is still needed for site changes. Decide before
 linking.
+
+## Turning email on
+
+Cloudflare Email Routing receives mail at `contact@mdlabbd.com` but cannot send, so sending needs a provider.
+Set **one** of these on Vercel and redeploy; nothing else changes:
+
+- `MDLAB_RESEND_API_KEY` — Resend, whose free tier covers a student server. Verify `mdlabbd.com` there first
+  (it adds a DKIM record in Cloudflare DNS).
+- `MDLAB_SMTP_HOST`, `MDLAB_SMTP_PORT`, `MDLAB_SMTP_USER`, `MDLAB_SMTP_PASSWORD`, `MDLAB_SMTP_SSL` — any SMTP
+  provider.
+
+Then set `MDLAB_MAIL_FROM` to an address the provider has verified. `/admin` shows whether sending is on and
+the last 15 messages with their result, so a wrong key shows up at once rather than silently losing mail.
+Until it is on, `require_verified_email=auto` treats every account as confirmed, so nobody is locked out.
 
 ## Running on your own server instead
 

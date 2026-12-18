@@ -16,30 +16,43 @@
 ---
 
 **MD Lab** is a free, browser-based molecular dynamics (MD) web server built for students and early-career
-researchers in Bangladesh and beyond. Upload a protein or a docked protein–ligand complex, pick OpenMM or
-GROMACS, and get a finished simulation with publication-ready analysis: no Linux, no command line and no
-GPU of your own needed.
+researchers in Bangladesh and beyond. Upload a protein or a docked protein–ligand complex and get a finished
+simulation with publication-ready analysis: no Linux, no command line and no GPU of your own needed.
+Runs go to OpenMM on a GPU; the GROMACS pipeline is in the code but needs a GROMACS machine connected, and
+every run ships the input files and a ready-to-run script so you can repeat it yourself.
 
 Every account gets **25 ns of free simulation each month**. Longer runs use paid credit
 (100 ns pack, 1,000 BDT; 30% off the first pack), payable by card or mobile banking once paid packs are switched on.
 
 ## Features
 
-- **Two MD engines:** OpenMM (protein and protein–ligand) and GROMACS (protein).
+- **MD engines:** OpenMM (protein and protein–ligand) on a GPU, and a GROMACS pipeline (protein) that runs
+  when a GROMACS worker is connected. The submit form only offers engines a worker has registered.
 - **Force fields:** AMBER ff14SB, ff19SB, CHARMM36 (OpenMM); AMBER99SB-ILDN, CHARMM27, AMBER03, OPLS-AA (GROMACS).
   Water models TIP3P, OPC, TIP3P-FB, SPC/E. Ligands parameterised with OpenFF 2.1 or GAFF 2.11.
 - **Many input formats:** protein PDB, ENT, mmCIF/CIF, PQR, GRO, PDBQT; ligand SDF, MOL, MOL2, PDBQT, PDB
   (+ optional SMILES). Everything is converted to a clean protein and a protonated ligand automatically.
 - **Automatic analysis (20+ plots at 300 dpi)** with CSV data and a PDF report: RMSD, RMSF, radius of gyration,
   SASA, hydrogen bonds, pairwise RMSD, clustering, PCA, free energy landscapes, DCCM, DSSP secondary structure,
-  contact map, energy, temperature, density and box volume. Protein–ligand runs add ligand RMSD, contacts,
-  distance and MM-GBSA.
+  contact map, energy, temperature, density, box volume and a convergence check (block averaging, drift and
+  the honest error bar on the mean). Protein–ligand runs add ligand RMSD, contacts, distance, a per-residue
+  interaction fingerprint (hydrogen bond, hydrophobic, ionic, π-stacking occupancy), per-residue interaction
+  energies and MM-GBSA with a block-averaged error.
 - **Publication formats on demand:** figures as PNG, JPG, TIFF, PDF, SVG, EPS; data as CSV, TSV, Excel, XVG, TXT;
   structures (average, representative, cluster centres, multi-model PDB, topology + XTC).
-- **Student accounts:** projects, job queue, live status, results pages, downloads as one zip.
+- **Student accounts:** projects, job queue, live status, results pages, downloads as one zip, email
+  confirmation, password reset and an optional email when a run finishes.
+- **Share a result:** a read-only link per job (`/s/<token>`) that anyone can open, switched on and off by its
+  owner. Shared pages show the figures and downloads, never the account or the controls.
+- **Repeat it yourself:** `inputs.zip` per job, with the prepared structure, every parameter, a `run_openmm.py`
+  that mirrors the server's own protocol, and GROMACS `.mdp` files.
 - **Admin dashboard:** usage, limits, prices, payments (SSLCommerz, bKash, Nagad, Rocket) and approvals.
   `/admin` returns 404 for everyone except the admin.
-- **Learning material:** guided help, sample results and a full worked example on `/samples`.
+- **Learning material:** a guide that explains every figure (what it is, how it is calculated, how to read it,
+  what to watch out for), a [Bengali guide](https://www.mdlabbd.com/help/bn), sample results and a full worked
+  example on `/samples`.
+- **Keeps its own house:** per-user rate limits, failed-login throttling, storage caps with two-stage
+  trimming of old trajectories, and a storage and email panel on `/admin`.
 
 ## How it fits together
 
@@ -67,8 +80,9 @@ md-lab/
 ├── worker/            GPU worker: OpenMM + GROMACS pipelines, MDTraj analysis, Modal launcher
 ├── tools/             make_code_bundle.py: packs server/ into the zip the Vercel loader runs
 ├── brand/             make_logo_assets.py: builds logo, icons and social preview from the master logo
-├── tests/             end-to-end tests (tiers, payments, storage, upload formats)
-└── docs/              architecture, deployment, GPU worker, cost and domain plan
+├── tests/             tests: web layer and analysis maths in CI, plus end-to-end tests that need a GPU stack
+├── docs/              architecture, deployment, GPU worker, cost and domain plan
+└── .github/workflows/ CI: compiles everything, parses every template, runs the web and analysis tests
 ```
 
 ## Quick start (local, CPU is fine)
@@ -115,7 +129,7 @@ restraints) → NPT (C-rescale) → production (V-rescale, C-rescale, PME, LINCS
 | Jobs waiting or running per student | 2 |
 | Safety cap per student per month | 500 ns |
 | Max atoms after solvation | 250,000 |
-| Max upload | 20 MB |
+| Max upload | 4 MB (Vercel's request limit; 20 MB when self-hosted) |
 
 ## Status (December 2026)
 
@@ -131,7 +145,12 @@ Next steps and costs are in [docs/cost-and-domain-plan.md](docs/cost-and-domain-
 
 ## Tests
 
+CI (`.github/workflows/ci.yml`) runs the first two on every push, on Python 3.11 and 3.12. They need no GPU,
+no OpenMM and no MDTraj, so a run takes about a minute.
+
 ```bash
+python tests/test_web.py                                       # 60+ checks: pages, auth, sharing, admin
+python tests/test_analysis.py                                  # 25 checks: convergence, fingerprint, energies
 tests/run_local_test.sh path/to/small_protein.pdb              # full smoke test, one machine
 python tests/test_tiers_payments.py http://127.0.0.1:8770 p.pdb  # 42 checks (start server in demo-payment mode)
 python tests/test_tiers_payments.py --sslcommerz-only            # gateway validation with a fake gateway
