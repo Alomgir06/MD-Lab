@@ -1,0 +1,75 @@
+{% extends "_app.html" %}{% from "_icons.html" import icon %}{% block title %}{{ p.name }}{% endblock %}
+{% block app %}
+<p class="crumbs"><a href="/projects">My projects</a> / {{ p.name }}</p>
+<div class="app-head">
+  <div><h1 class="app-title">{{ p.name }} <span class="badge ps-{{ p.status }}">{{ p.status }}</span></h1>
+    <p class="muted">{{ icon('molecule', 15) }} {{ p.target or 'No target set' }} · created {{ p.created_at[:10] }}</p></div>
+  <div class="head-acts">
+    <a class="btn primary" href="/submit?project={{ p.id }}">{{ icon('bolt', 15) }} New simulation here</a>
+    {% if jobs|selectattr('status', 'equalto', 'done')|list|length >= 2 %}<a class="btn ghost" href="/compare?jobs={{ jobs|selectattr('status','equalto','done')|map(attribute='id')|join(',') }}">Compare finished runs</a>{% endif %}
+  </div>
+</div>
+{% if p.description %}<div class="card proj-desc"><p>{{ p.description }}</p></div>{% endif %}
+
+<section class="card dash-card">
+  <div class="dc-head"><h2>Project structure</h2></div>
+  <div class="tree">
+    <div class="t-node t-root">{{ icon('nodes', 16) }} {{ p.name }}</div>
+    <div class="t-kids">
+      <div class="t-node t-target">{{ icon('molecule', 16) }} {{ p.target or 'Protein target not set' }}</div>
+      <div class="t-kids">
+        {% for j in jobs %}
+        <div class="t-node"><a href="/jobs/{{ j.id }}">{{ j.name }}</a>
+          <span class="muted small">{{ 'with ligand' if j.system_type=='protein_ligand' else 'protein only' }}</span>
+          <span class="badge b-{{ j.status }}">{{ j.status }}</span>
+          {% if j.status == 'done' %}<a class="small" href="/jobs/{{ j.id }}">Results →</a>{% endif %}</div>
+        {% else %}
+        <div class="t-node muted">No simulations in this project yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="grid2 proj-tools">
+  {% if loose %}
+  <section class="card dash-card">
+    <div class="dc-head"><h2>Add an existing simulation</h2></div>
+    <form method="post" action="/projects/{{ p.id }}/jobs" class="inline-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+      <select name="job_id" aria-label="Simulation">{% for j in loose %}<option value="{{ j.id }}">{{ j.name }} ({{ j.status }}, {{ j.created_at[:10] }})</option>{% endfor %}</select>
+      <button class="btn ghost small">Add</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if jobs %}
+  <section class="card dash-card">
+    <div class="dc-head"><h2>Remove a simulation</h2></div>
+    <form method="post" action="/projects/{{ p.id }}/jobs" class="inline-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove">
+      <select name="job_id" aria-label="Simulation">{% for j in jobs %}<option value="{{ j.id }}">{{ j.name }}</option>{% endfor %}</select>
+      <button class="btn ghost small">Remove</button>
+    </form>
+    <p class="hint">The simulation and its results are kept; it just leaves this project.</p>
+  </section>
+  {% endif %}
+</div>
+
+<details class="card new-proj" id="edit">
+  <summary><b>Edit or delete this project</b></summary>
+  <form method="post" action="/projects/{{ p.id }}/edit" class="stack proj-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row2">
+      <div><label>Project name</label><input type="text" name="name" maxlength="100" required value="{{ p.name }}"></div>
+      <div><label>Protein name or PDB ID</label><input type="text" name="target" maxlength="120" value="{{ p.target or '' }}"></div>
+    </div>
+    <label>Research description</label><textarea name="description" rows="3" maxlength="2000">{{ p.description or '' }}</textarea>
+    <label>Status</label><select name="status">{% for v, l in statuses %}<option value="{{ v }}" {{ 'selected' if p.status == v }}>{{ l }}</option>{% endfor %}</select>
+    <div><button class="btn primary">Save changes</button></div>
+  </form>
+  <form method="post" action="/projects/{{ p.id }}/delete" class="del-form" onsubmit="return confirm('Delete this project? Its simulations and results are kept.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Delete project</button>
+    <span class="hint">Simulations in it are kept and move to “no project”.</span>
+  </form>
+</details>
+{% endblock %}

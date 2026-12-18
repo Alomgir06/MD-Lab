@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Security{% endblock %}
+{% macro item(ic, title) -%}<div class="card sec-item"><span class="inst-ico">{{ icon(ic, 20) }}</span><div><h3>{{ title }}</h3>{{ caller() }}</div></div>{%- endmacro %}
+{% block full %}
+<section class="page-hero slim-hero"><div class="wrap">
+  <span class="eyebrow">Security</span>
+  <h1>How MD Lab protects your work</h1>
+  <p class="lead">This page lists only measures that are built into MD Lab today.</p>
+</div></section>
+<main class="wrap"><div class="section narrow">
+  <div class="sec-list">
+    {% call item('user', 'Sign-in and access control') %}<ul>
+      <li>Passwords are stored only as salted scrypt hashes, never as plain text.</li>
+      <li>Your session is a signed cookie that scripts cannot read, sent only over HTTPS.</li>
+      <li>Every form carries a one-time token, so other sites cannot submit forms as you.</li>
+      <li>Each job, file, project and download is checked against your account before it is shown.</li></ul>{% endcall %}
+    {% call item('shield', 'Data privacy') %}<ul>
+      <li>Your structures and results are visible only to you and the site administrator.</li>
+      <li>No advertising or third-party tracking. Visits are counted with an anonymous daily code.</li>
+      <li>We do not sell or share your data.</li></ul>{% endcall %}
+    {% call item('upload', 'File protection') %}<ul>
+      <li>Only structure formats are accepted, and each file is checked before a job is queued.</li>
+      <li>Uploads are limited to {{ settings.max_upload_mb }} MB.</li>
+      <li>Simulation machines need a secret key to fetch inputs or return results.</li></ul>{% endcall %}
+    {% call item('clock', 'Data retention') %}<ul>
+      {% if settings.result_retention_days|string != '0' %}<li>Result files are deleted {{ settings.result_retention_days }} days after a run finishes.</li>{% endif %}
+      <li>You can ask us to delete your account and files at any time.</li></ul>{% endcall %}
+    {% call item('download', 'Secure downloads') %}<ul>
+      <li>Downloads are served only to the signed-in owner of the job and the site administrator.</li>
+      <li>File names are checked, so a link cannot reach another file.</li></ul>{% endcall %}
+    {% call item('mail', 'Responsible disclosure') %}<p>Found a security problem? Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> with the details and how to reproduce it. Please do not access other users' data or disrupt the service while testing.</p>{% endcall %}
+  </div>
+  <p class="muted small">See also the <a href="/privacy">privacy policy</a>.</p>
+</div></main>
+{% endblock %}

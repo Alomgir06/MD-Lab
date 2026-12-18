@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block body %}
+{% set p = request.url.path %}
+{% macro side(href, ic, label, on) -%}
+<a class="side-link {{ 'on' if on }}" href="{{ href }}">{{ icon(ic, 18) }}<span>{{ label }}</span></a>
+{%- endmacro %}
+<div class="app-shell">
+  <aside class="app-side" aria-label="Workspace">
+    <a class="btn primary side-new" href="/submit">{{ icon('bolt', 15) }} New simulation</a>
+    <nav class="side-nav">
+      {{ side('/dashboard', 'activity', 'Overview', p == '/dashboard') }}
+      {{ side('/projects', 'nodes', 'My Projects', p.startswith('/projects')) }}
+      {{ side('/jobs', 'jobs', 'My Simulations', p.startswith('/jobs') or p == '/submit') }}
+      {{ side('/results', 'chart', 'Results & Analysis', p in ('/results', '/compare')) }}
+      {{ side('/billing', 'card', 'Credits & Billing', p.startswith('/billing')) }}
+      {{ side('/account', 'user', 'Profile & Settings', p == '/account') }}
+      {{ side('/support', 'help', 'Support', p == '/support') }}
+      {% if user and user.is_admin %}{{ side('/admin', 'shield', 'Admin', p == '/admin') }}{% endif %}
+    </nav>
+  </aside>
+  <div class="app-main">{% block app %}{% endblock %}</div>
+</div>
+{% endblock %}

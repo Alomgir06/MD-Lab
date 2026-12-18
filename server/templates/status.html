@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}System status{% endblock %}
+{% macro row(name, state, detail) -%}
+<div class="st-row"><span class="st-dot st-{{ state }}"></span><b>{{ name }}</b>
+  <span class="st-state st-{{ state }}">{{ {'ok':'Working','warn':'Limited','down':'Not responding','off':'Not connected','na':'Not monitored'}[state] }}</span>
+  <span class="st-detail">{{ detail }}</span></div>
+{%- endmacro %}
+{% block full %}
+<section class="page-hero slim-hero"><div class="wrap">
+  <span class="eyebrow">System status</span>
+  <h1>System status</h1>
+  <p class="lead">Checked live when you opened this page, at {{ st.checked_at[11:16] }} UTC. <a href="/status">Check again</a></p>
+</div></section>
+<main class="wrap"><div class="section narrow">
+  {% set e = st.engines %}
+  <div class="card st-card">
+    {{ row('Website', 'ok', 'This page was served.') }}
+    {{ row('Authentication', 'ok' if st.auth.ok else 'down', 'The account database answered.' if st.auth.ok else 'The account database did not answer.') }}
+    {% if st.queue.ok %}
+    {{ row('Simulation queue', 'ok', st.queue.running ~ ' running · ' ~ st.queue.queued ~ ' waiting') }}
+    {% else %}{{ row('Simulation queue', 'down', 'The queue could not be read.') }}{% endif %}
+    {% if e %}
+    {% set om = e.openmm %}{% set gm = e.gromacs %}
+    {{ row('OpenMM engine', 'ok' if om.online else 'off', (om.online ~ ' machine connected' ~ ('' if om.online == 1 else 's')) if om.online else ('No machine connected right now' ~ ('; last seen ' ~ om.last[:16].replace('T', ' ') ~ ' UTC' if om.last else '') ~ '. Jobs wait until one connects.')) }}
+    {{ row('GROMACS engine', 'ok' if gm.online else 'off', (gm.online ~ ' machine connected') if gm.online else ('No machine connected right now. GROMACS jobs wait until one connects.' ~ (' ' ~ st.queued_by_engine.gromacs ~ ' waiting.' if st.queued_by_engine.gromacs else ''))) }}
+    {% else %}
+    {{ row('OpenMM engine', 'down', 'Could not be checked.') }}{{ row('GROMACS engine', 'down', 'Could not be checked.') }}
+    {% endif %}
+    {{ row('File processing', 'ok' if st.files.ok else 'down', 'Uploads and result files can be read.' if st.files.ok else 'File storage did not answer.') }}
+    {{ row('Result downloads', 'ok' if st.files.ok else 'down', 'Downloads come from the same file storage.' if st.files.ok else 'Downloads may fail until storage answers.') }}
+  </div>
+  <div class="note st-note"><b>What this page does not show.</b> There is no continuous monitoring yet, so there is no uptime history and no GPU availability figure. Each line is a live check made now.</div>
+  <p class="muted small">Problem with a run? <a href="/support#request">Send a support request</a>.</p>
+</div></main>
+{% endblock %}

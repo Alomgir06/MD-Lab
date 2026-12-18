@@ -1,0 +1,17 @@
+# GPU worker environment. Create with:  conda env create -f environment.yml  (or mamba)
+name: mdlab-worker
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - openmm>=8.1          # picks up CUDA automatically on NVIDIA machines
+  - pdbfixer
+  - mdtraj
+  - matplotlib
+  - scipy               # clustering, free energy landscapes
+  - openmmforcefields     # ligand parameters (OpenFF / GAFF)
+  - openff-toolkit
+  - ambertools            # needed for GAFF and AM1-BCC charges
+  - rdkit
+  # Optional: install GROMACS to let this worker take GROMACS jobs too
+  # (conda-forge 'gromacs' package, or your own GPU build; set MDLAB_GMX if gmx is not on PATH)
+  # - gromacs

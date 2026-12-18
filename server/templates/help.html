@@ -1,0 +1,406 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Guide and documentation{% endblock %}
+{% block full %}
+<div class="scroll-progress" aria-hidden="true"><span></span></div>
+<section class="page-hero guide-hero">
+  <canvas class="mol-canvas" data-mol aria-hidden="true"></canvas>
+  <div class="wrap">
+    <span class="eyebrow">Guide and documentation</span>
+    <h1>Learn molecular dynamics <span class="grad-text">while you run it.</span></h1>
+    <p class="lead">Everything about MD Lab in one place: how to submit a run, what happens inside OpenMM and GROMACS,
+      the exact workflow of each engine, and what every analysis plot means. Written for students, free to read.</p>
+    <div class="hero-links">
+      <a href="#quick-start">Quick start</a><a href="#md-basics">How MD works</a><a href="#openmm">OpenMM</a>
+      <a href="#gromacs">GROMACS</a><a href="#workflows">Workflows</a><a href="#learn">Understand your results</a>
+    </div>
+  </div>
+</section>
+
+<main class="wrap docs">
+<aside class="toc" aria-label="On this page">
+  <div class="toc-in">
+  <b>On this page</b>
+  <a href="#quick-start">1 · Quick start</a>
+  <a href="#md-basics">2 · How MD works</a>
+  <a href="#openmm">3 · How OpenMM works</a>
+  <a href="#gromacs">4 · How GROMACS works</a>
+  <a href="#compare">5 · OpenMM or GROMACS?</a>
+  <a href="#workflows">6 · Workflows</a>
+  <a href="#learn">7 · Understand your results</a>
+  <div class="toc-sub">
+    <a href="#learn-rmsd">RMSD</a><a href="#learn-rmsf">RMSF</a><a href="#learn-rg">Rg</a><a href="#learn-sasa">SASA</a>
+    <a href="#learn-hbonds">H-bonds</a><a href="#learn-rmsd2d">2D RMSD</a><a href="#learn-clusters">Clustering</a>
+    <a href="#learn-pca">PCA</a><a href="#learn-fel">FEL</a><a href="#learn-dccm">DCCM</a><a href="#learn-dssp">DSSP</a>
+    <a href="#learn-contact-map">Contact map</a><a href="#learn-energy">Energy</a><a href="#learn-temperature">Temperature</a>
+    <a href="#learn-density">Density</a><a href="#learn-volume">Box volume</a><a href="#learn-ligand-rmsd">Ligand RMSD</a>
+    <a href="#learn-ligand-distance">Ligand distance</a><a href="#learn-ligand-contacts">Binding residues</a>
+    <a href="#learn-ligand-hbonds">Ligand H-bonds</a><a href="#learn-ligand-sasa">Ligand SASA</a><a href="#learn-mmgbsa">MM-GBSA</a>
+  </div>
+  <a href="#tips">8 · Tips</a>
+  <a href="#cite">9 · How to cite</a>
+  <a href="#faq">10 · FAQ</a>
+  <a href="#contact">11 · Contact</a>
+  </div>
+</aside>
+
+<article class="doc">
+
+<!-- 1. QUICK START -->
+<section id="quick-start" class="doc-sec">
+  <div class="kicker">1 · Quick start</div>
+  <h2>From a PDB file to publication figures</h2>
+  <p class="sub">The whole process takes a few minutes of your time. The computer does the rest.</p>
+  <ol class="timeline">
+    <li class="reveal"><span class="tdot">1</span><div><h4>Create a free account</h4>
+      <p><a href="/signup">Sign up</a> with your name and email. Every account gets {{ settings.free_monthly_ns }} ns of free
+        simulation time each month, with free runs of up to {{ settings.free_job_max_ns }} ns.</p></div></li>
+    <li class="reveal"><span class="tdot">2</span><div><h4>Prepare your structure</h4>
+      <p>Use a PDB ID (downloaded from the RCSB PDB for you) or a file: PDB, ENT, mmCIF/CIF, PQR, GRO or PDBQT, up to
+        {{ settings.max_upload_mb }} MB. Waters, ions and other non-protein molecules are removed. For a protein-ligand
+        complex, use the receptor and the ligand pose from the <b>same docking run</b> (SDF, MOL, MOL2, PDBQT or PDB),
+        so their coordinates match.</p></div></li>
+    <li class="reveal"><span class="tdot">3</span><div><h4>Choose the engine</h4>
+      <p>Open <a href="/submit">Simulate</a> and pick <b>OpenMM</b> or <b>GROMACS</b>. Both run the same standard protocol.
+        Complexes run with OpenMM; GROMACS also gives you its <code>.tpr</code> and <code>.top</code> files.
+        See <a href="#compare">how to choose</a>.</p></div></li>
+    <li class="reveal"><span class="tdot">4</span><div><h4>Describe the system</h4>
+      <p>Give the job a name and choose <i>Protein in water</i> or <i>Protein-ligand complex</i>. For a PDBQT ligand, paste
+        its SMILES so double bonds and charges are exact (recommended for PDB ligands too). Choose the ligand force
+        field: OpenFF 2.1 (Sage) or GAFF 2.11.</p></div></li>
+    <li class="reveal"><span class="tdot">5</span><div><h4>Set the length and conditions</h4>
+      <p><b>Production time</b> is the part that is analysed (start with 1–5 ns to test, then run longer).
+        <b>Equilibration</b> (default 0.2 ns) is split into NVT then NPT with restraints. The <b>time step</b> is 2 fs, or
+        4 fs with hydrogen mass repartitioning for about twice the speed. Then choose the force field, water model, salt
+        (0.15 M NaCl is physiological), temperature (300 K), pressure (1 bar) and box padding (1.0 nm). Under
+        <i>Advanced</i> you can set minimization steps, how often a frame is saved, the protonation pH and the random seed.</p></div></li>
+    <li class="reveal"><span class="tdot">6</span><div><h4>Submit and watch it run</h4>
+      <p>Your job joins the queue (you can have {{ settings.max_active_jobs_per_user }} active at once). A GPU computer
+        connected to MD Lab picks it up and runs it. The job page shows the stage, the percentage, the speed in ns/day
+        and the live log, so you always know what is happening. You can cancel at any time.</p></div></li>
+    <li class="reveal"><span class="tdot">7</span><div><h4>Download and understand your results</h4>
+      <p>When the run ends you get key numbers, a 3D viewer, 20+ analysis figures (PNG, JPG, TIFF at 300 dpi or vector
+        PDF, SVG, EPS), their data (CSV, TSV, Excel, XVG, TXT), structures (PDB), the trajectory (XTC), a PDF report
+        and a zip of everything. Under every figure, a <b>Learn</b> link opens its explanation in
+        <a href="#learn">section 7</a>.{% if (settings.result_retention_days|float) > 0 %} Result files are kept for
+        {{ settings.result_retention_days }} days, so download them soon after the run.{% endif %}</p></div></li>
+  </ol>
+</section>
+
+<!-- 2. MD BASICS -->
+<section id="md-basics" class="doc-sec">
+  <div class="kicker">2 · Background</div>
+  <h2>How molecular dynamics works</h2>
+  <div class="grid-doc">
+    <div>
+      <p>A molecular dynamics (MD) simulation follows every atom of a protein, its water and its ions through time.
+        Each atom is a ball with a mass and a charge, and the forces between atoms come from a <b>force field</b>:
+        a set of simple energy terms with parameters fitted to experiments and quantum chemistry.</p>
+      <div class="formula">E = Σ<sub>bonds</sub> k<sub>b</sub>(b − b<sub>0</sub>)² + Σ<sub>angles</sub> k<sub>θ</sub>(θ − θ<sub>0</sub>)²
+        + Σ<sub>dihedrals</sub> k<sub>φ</sub>[1 + cos(nφ − δ)] + Σ<sub>pairs</sub> 4ε[(σ/r)¹² − (σ/r)⁶] + Σ<sub>pairs</sub> q<sub>i</sub>q<sub>j</sub> / (4πε<sub>0</sub>r)</div>
+      <p>The first three terms keep the covalent geometry; the last two are van der Waals (Lennard-Jones) and
+        electrostatic interactions. AMBER, CHARMM and OPLS are families of protein force fields; TIP3P, SPC/E, OPC and
+        TIP4P are water models.</p>
+    </div>
+    <div class="md-loop" aria-hidden="true">
+      <div class="ring"><span class="orb"></span></div>
+      <div class="lp p1"><b>Forces</b><small>F = −∇E</small></div>
+      <div class="lp p2"><b>Acceleration</b><small>a = F / m</small></div>
+      <div class="lp p3"><b>Velocity</b><small>v + a·Δt</small></div>
+      <div class="lp p4"><b>Positions</b><small>r + v·Δt</small></div>
+      <div class="lc">one step<small>Δt = 2 fs</small></div>
+    </div>
+  </div>
+  <p>From the forces, Newton's equation <b>F = m·a</b> gives each atom's acceleration, and an <b>integrator</b> moves all
+    atoms forward by a tiny time step (2 femtoseconds, 2 × 10⁻¹⁵ s). This is repeated millions of times: 1 ns at 2 fs is
+    500,000 steps. Saving the coordinates every few picoseconds gives the <b>trajectory</b>, a molecular movie that
+    the analysis turns into numbers.</p>
+  <div class="concepts">
+    <div class="card concept reveal"><h4>Constraints and time step</h4><p>Bonds to hydrogen vibrate fastest, so they
+      are held at a fixed length (LINCS in GROMACS, constraints in OpenMM). This allows a 2 fs step.
+      Making hydrogens heavier (hydrogen mass repartitioning, 3 amu) allows 4 fs.</p></div>
+    <div class="card concept reveal d1"><h4>Periodic box and PME</h4><p>The solvated protein sits in a box that repeats in
+      every direction, so there are no walls. Short-range forces are cut at 1.0 nm; long-range electrostatics are summed
+      with Particle Mesh Ewald (PME).</p></div>
+    <div class="card concept reveal d2"><h4>Thermostat and barostat</h4><p>A thermostat keeps the temperature at the target
+      (NVT ensemble: constant number of particles, volume and temperature). Adding a barostat keeps the pressure at 1 bar
+      by letting the box size change (NPT ensemble), which matches lab conditions.</p></div>
+    <div class="card concept reveal"><h4>Minimization</h4><p>Crystal structures and models have small clashes. Energy
+      minimization moves atoms downhill in energy until the forces are small, so the simulation starts smoothly.</p></div>
+    <div class="card concept reveal d1"><h4>Equilibration</h4><p>The system is heated in NVT and its density settles in NPT,
+      while restraints hold the protein (and ligand) close to the start so water and ions can arrange around them.</p></div>
+    <div class="card concept reveal d2"><h4>Production</h4><p>Restraints are removed and the free, unbiased simulation is run
+      and recorded. Only this part is analysed. Longer runs and repeated runs (different seeds) give more reliable results.</p></div>
+  </div>
+</section>
+
+<!-- 3. OPENMM -->
+<section id="openmm" class="doc-sec">
+  <div class="kicker">3 · Engine</div>
+  <h2><span class="eng-badge omm">OpenMM</span> How OpenMM works</h2>
+  <p>OpenMM is an open-source toolkit for molecular simulation, started in Vijay Pande's group at Stanford and led by
+    Peter Eastman with a large community. It is a library rather than a program: a short Python script builds the
+    simulation from objects, and OpenMM runs it with fast C++, CUDA or OpenCL code. That is why it is so fast on GPUs
+    and easy to automate, and why MD Lab can build each run from your settings.</p>
+  <div class="objchain reveal">
+    <span>PDBFile<small>atoms + coordinates</small></span><span>ForceField<small>XML parameters</small></span>
+    <span>Modeller<small>hydrogens, water, ions</small></span><span>System<small>particles + forces</small></span>
+    <span>Integrator<small>moves atoms</small></span><span>Platform<small>CUDA · OpenCL · CPU</small></span>
+    <span>Simulation<small>minimize, step</small></span><span>Reporters<small>trajectory, logs</small></span>
+  </div>
+  <p>A minimal OpenMM script looks like this (MD Lab's real pipeline adds preparation, restraints, equilibration,
+    progress reporting and analysis):</p>
+<pre class="codeblock"><code><span class="c"># a minimal protein-in-water run with OpenMM</span>
+from openmm.app import *
+from openmm import *
+from openmm.unit import *
+
+pdb = PDBFile("protein_fixed.pdb")
+ff = ForceField("amber14-all.xml", "amber14/tip3p.xml")
+model = Modeller(pdb.topology, pdb.positions)
+model.addSolvent(ff, padding=1.0*nanometer, ionicStrength=0.15*molar)
+system = ff.createSystem(model.topology, nonbondedMethod=PME,
+                         nonbondedCutoff=1.0*nanometer, constraints=HBonds)
+system.addForce(MonteCarloBarostat(1*bar, 300*kelvin))
+integrator = LangevinMiddleIntegrator(300*kelvin, 1/picosecond, 0.002*picoseconds)
+sim = Simulation(model.topology, system, integrator)
+sim.context.setPositions(model.positions)
+sim.minimizeEnergy()
+sim.reporters.append(XTCReporter("traj.xtc", 5000))      <span class="c"># a frame every 10 ps</span>
+sim.step(500000)                                          <span class="c"># 1 ns</span></code></pre>
+  <h3>What MD Lab does with OpenMM</h3>
+  <ol class="steps-doc">
+    <li><b>Read and convert your files.</b> Protein files (CIF, PQR, GRO, PDBQT…) are converted to PDB. The ligand is
+      converted to SDF with all hydrogens using RDKit; your SMILES, when given, sets bond orders and charges exactly.</li>
+    <li><b>Fix the protein</b> with PDBFixer: remove heterogens and waters, fill short internal gaps (up to 10 missing
+      residues), replace non-standard residues, add missing heavy atoms and add hydrogens at your pH.</li>
+    <li><b>Parameterize.</b> The protein gets AMBER ff14SB, ff19SB or CHARMM36 with your water model. A ligand is read
+      with the OpenFF Toolkit and parameterized on the fly with OpenFF 2.1 (Sage) or GAFF 2.11 (AM1-BCC charges).</li>
+    <li><b>Solvate</b> with <code>Modeller.addSolvent</code>: a cubic box with your padding, neutralized and filled with NaCl
+      at your concentration.</li>
+    <li><b>Build the system</b>: PME electrostatics, 1.0 nm cutoff, constrained bonds to hydrogen (3 amu hydrogens at 4 fs),
+      a Monte Carlo barostat and a Langevin middle integrator (friction 1 ps⁻¹). Heavy atoms of the protein and ligand are
+      held by harmonic restraints (10 kcal/mol/Å²).</li>
+    <li><b>Minimize</b> with OpenMM's L-BFGS minimizer (up to your maximum number of steps).</li>
+    <li><b>NVT</b> for the first half of the equilibration time: velocities at your temperature, barostat off, restraints on.</li>
+    <li><b>NPT</b> for the second half: barostat on, restraints reduced in four stages (100%, 50%, 10%, 0%).</li>
+    <li><b>Production</b>: unrestrained NPT. Solute frames go to <code>trajectory_solute.xtc</code>; energies, temperature,
+      volume and density go to a log, with regular checkpoints.</li>
+    <li><b>MM-GBSA</b> for complexes with AMBER force fields, then <b>analysis</b> with MDTraj, NumPy, SciPy and Matplotlib.</li>
+  </ol>
+</section>
+
+<!-- 4. GROMACS -->
+<section id="gromacs" class="doc-sec">
+  <div class="kicker">4 · Engine</div>
+  <h2><span class="eng-badge gmx">GROMACS</span> How GROMACS works</h2>
+  <p>GROMACS is one of the most widely used MD packages, first developed at the University of Groningen and now
+    developed mainly in Sweden (KTH and Uppsala). It is free and open source, written in highly optimized C++ for CPUs
+    and GPUs. Unlike OpenMM, GROMACS is a set of command-line tools run as <code>gmx &lt;tool&gt;</code>, and each step
+    reads and writes files. Learning these files is the key to understanding GROMACS.</p>
+  <div class="table-wrap reveal"><table class="ftable">
+    <tr><th>File</th><th>What it holds</th></tr>
+    <tr><td><code>.pdb</code> / <code>.gro</code></td><td>Coordinates (and box). <code>.gro</code> is GROMACS's own coordinate format, in nm.</td></tr>
+    <tr><td><code>.top</code> / <code>.itp</code></td><td>Topology: atom types, charges, bonds, angles, dihedrals and the force field to include. <code>posre.itp</code> holds position restraints.</td></tr>
+    <tr><td><code>.mdp</code></td><td>Run parameters: integrator, time step, number of steps, cutoffs, PME, thermostat, barostat, constraints, output frequency.</td></tr>
+    <tr><td><code>.tpr</code></td><td>The portable run input made by <code>grompp</code> from coordinates, topology and parameters: everything <code>mdrun</code> needs.</td></tr>
+    <tr><td><code>.xtc</code> / <code>.trr</code></td><td>Trajectory: compressed coordinates (<code>.xtc</code>) or full precision with velocities and forces (<code>.trr</code>).</td></tr>
+    <tr><td><code>.edr</code></td><td>Energy file: potential, kinetic, temperature, pressure, volume, density over time.</td></tr>
+    <tr><td><code>.log</code> / <code>.cpt</code></td><td>Run log with performance; checkpoint to continue a run exactly.</td></tr>
+  </table></div>
+  <h3>The standard GROMACS workflow, step by step</h3>
+<pre class="codeblock"><code><span class="c"># 1. topology: choose force field and water, rebuild hydrogens</span>
+gmx pdb2gmx -f protein.pdb -o processed.gro -p topol.top -ff amber99sb-ildn -water tip3p -ignh
+<span class="c"># 2. box: centre the protein, 1.0 nm from every edge, rhombic dodecahedron</span>
+gmx editconf -f processed.gro -o box.gro -c -d 1.0 -bt dodecahedron
+<span class="c"># 3. fill the box with water</span>
+gmx solvate -cp box.gro -cs spc216.gro -o solv.gro -p topol.top
+<span class="c"># 4. replace waters with Na+/Cl- to neutralize and reach 0.15 M</span>
+gmx grompp -f ions.mdp -c solv.gro -p topol.top -o ions.tpr
+gmx genion -s ions.tpr -o ions.gro -p topol.top -pname NA -nname CL -neutral -conc 0.15
+<span class="c"># 5. energy minimization (steepest descent)</span>
+gmx grompp -f em.mdp -c ions.gro -p topol.top -o em.tpr  &amp;&amp;  gmx mdrun -deffnm em
+<span class="c"># 6. NVT then 7. NPT equilibration with position restraints (define = -DPOSRES)</span>
+gmx grompp -f nvt.mdp -c em.gro -r em.gro -p topol.top -o nvt.tpr  &amp;&amp;  gmx mdrun -deffnm nvt
+gmx grompp -f npt.mdp -c nvt.gro -r nvt.gro -t nvt.cpt -p topol.top -o npt.tpr  &amp;&amp;  gmx mdrun -deffnm npt
+<span class="c"># 8. production</span>
+gmx grompp -f md.mdp -c npt.gro -t npt.cpt -p topol.top -o md.tpr  &amp;&amp;  gmx mdrun -deffnm md
+<span class="c"># 9. remove jumps across the periodic box, centre the protein, read energies</span>
+gmx trjconv -s md.tpr -f md.xtc -o md_center.xtc -pbc mol -center
+gmx energy -f md.edr -o energy.xvg</code></pre>
+  <p><b>grompp</b> (the GROMACS pre-processor) checks and combines the coordinates, topology and parameters into a
+    <code>.tpr</code>; <b>mdrun</b> runs the simulation and uses the GPU automatically when one is available;
+    <b>trjconv</b> and <b>energy</b> prepare the output for analysis. MD Lab runs exactly this sequence for you.</p>
+  <h3>The settings MD Lab uses in GROMACS</h3>
+  <ul class="kv">
+    <li><span>Preparation</span>PDBFixer fills gaps and missing atoms; <code>pdb2gmx -ignh</code> rebuilds hydrogens with AMBER99SB-ILDN, CHARMM27, AMBER03 or OPLS-AA/L and your water model.</li>
+    <li><span>Box</span>Rhombic dodecahedron with your padding, NaCl added with <code>genion -neutral -conc</code>.</li>
+    <li><span>Minimization</span>Steepest descent until the maximum force is below 1000 kJ/mol/nm or your step limit.</li>
+    <li><span>NVT</span>Half the equilibration time, V-rescale thermostat (τ = 0.1 ps), new velocities, <code>-DPOSRES</code>.</li>
+    <li><span>NPT</span>Half the equilibration time, C-rescale barostat (τ = 2 ps, compressibility 4.5 × 10⁻⁵ bar⁻¹), restraints on.</li>
+    <li><span>Production</span>Unrestrained NPT, PME, 1.0 nm Coulomb and van der Waals cutoffs, LINCS on bonds to H, 2 fs
+      (4 fs with mass repartitioning on GROMACS 2024 or newer). Protein frames are saved to <code>.xtc</code>.</li>
+    <li><span>You receive</span><code>gromacs_md.tpr</code>, <code>gromacs_topol.top</code>, <code>gromacs_md.mdp</code> and
+      <code>gromacs_md.log</code>, so you can report every parameter (for example with <code>gmx dump -s gromacs_md.tpr</code>).</li>
+  </ul>
+</section>
+
+<!-- 5. COMPARE -->
+<section id="compare" class="doc-sec">
+  <div class="kicker">5 · Choosing</div>
+  <h2>OpenMM or GROMACS?</h2>
+  <p>Both are trusted, peer-reviewed engines and both give publishable results with the standard protocol. Choose by
+    what your project needs.</p>
+  <div class="table-wrap reveal"><table class="ftable compare">
+    <tr><th></th><th><span class="eng-badge omm">OpenMM</span></th><th><span class="eng-badge gmx">GROMACS</span></th></tr>
+    <tr><td>Systems in MD Lab</td><td>Protein and protein-ligand</td><td>Protein</td></tr>
+    <tr><td>Protein force fields</td><td>AMBER ff14SB, ff19SB, CHARMM36</td><td>AMBER99SB-ILDN, CHARMM27, AMBER03, OPLS-AA/L</td></tr>
+    <tr><td>Water models</td><td>TIP3P, TIP3P-FB, OPC, SPC/E</td><td>TIP3P, SPC/E, TIP4P</td></tr>
+    <tr><td>Box</td><td>Cubic</td><td>Rhombic dodecahedron (less water, faster)</td></tr>
+    <tr><td>Thermostat · barostat</td><td>Langevin middle · Monte Carlo</td><td>V-rescale · C-rescale</td></tr>
+    <tr><td>Extra output</td><td>MM-GBSA binding energy for complexes</td><td><code>.tpr</code>, <code>.top</code>, <code>.mdp</code>, <code>.log</code> files</td></tr>
+    <tr><td>Choose it when</td><td>You have a docked ligand, or want speed on GPU</td><td>Your supervisor, lab or journal expects GROMACS</td></tr>
+  </table></div>
+</section>
+
+<!-- 6. WORKFLOWS -->
+<section id="workflows" class="doc-sec">
+  <div class="kicker">6 · Workflows</div>
+  <h2>What happens to your structure, step by step</h2>
+  <p class="sub">These trees show exactly what the MD Lab pipelines do, from the file you upload to the figures you download.
+    The glowing box moves through the stages the way your job does.</p>
+  <div class="wf-tabs" role="tablist">
+    <button type="button" class="on" data-wf="wf-omm" role="tab" aria-selected="true">OpenMM workflow</button>
+    <button type="button" data-wf="wf-gmx" role="tab" aria-selected="false">GROMACS workflow</button>
+  </div>
+
+  <div class="flow" id="wf-omm" data-flow>
+    <div class="fnode s-in"><span class="tag">Input</span><b>Your structure</b><small>PDB ID from RCSB, or a PDB · CIF · PQR · GRO · PDBQT file</small></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Prepare</span><b>Convert formats</b><small>Protein → PDB · ligand → SDF with all hydrogens (RDKit, SMILES if given)</small><code>convert.py</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Prepare</span><b>Clean the protein</b><small>Remove waters and heterogens · fill gaps ≤ 10 residues · fix non-standard residues · add atoms and hydrogens at pH</small><code>PDBFixer</code></div>
+    <div class="fsplit">
+      <div class="fbranch"><span class="blabel">Protein in water</span>
+        <div class="fnode s-prep"><span class="tag">Force field</span><b>Protein parameters</b><small>AMBER ff14SB · ff19SB · CHARMM36 + water model</small><code>ForceField</code></div></div>
+      <div class="fbranch"><span class="blabel">Protein-ligand complex</span>
+        <div class="fnode s-prep"><span class="tag">Ligand</span><b>Protein + ligand parameters</b><small>Ligand with OpenFF 2.1 (Sage) or GAFF 2.11, AM1-BCC charges</small><code>openmmforcefields</code></div></div>
+    </div>
+    <div class="fnode s-prep"><span class="tag">Solvate</span><b>Water box and ions</b><small>Cubic box · your padding · neutralize · NaCl to your concentration</small><code>Modeller.addSolvent</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">System</span><b>Build the physics</b><small>PME · 1.0 nm cutoff · H-bond constraints (HMR at 4 fs) · restraints 10 kcal/mol/Å² · Langevin 1 ps⁻¹ · MC barostat</small><code>createSystem</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-min"><span class="tag">Minimize</span><b>Energy minimization</b><small>L-BFGS, up to your step limit, removes clashes</small><code>minimizeEnergy</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-eq"><span class="tag">NVT</span><b>Heat at constant volume</b><small>First half of equilibration · restraints on · barostat off</small></div>
+    <div class="fline"></div>
+    <div class="fnode s-eq"><span class="tag">NPT</span><b>Settle the density</b><small>Second half · barostat on · restraints 100 → 50 → 10 → 0%</small></div>
+    <div class="fline"></div>
+    <div class="fnode s-prod"><span class="tag">Production</span><b>Free NPT simulation</b><small>No restraints · a frame every N ps → trajectory_solute.xtc · energy log · checkpoints</small><code>XTCReporter</code></div>
+    <div class="fsplit">
+      <div class="fbranch"><span class="blabel">Every run</span>
+        <div class="fnode s-ana"><span class="tag">Analysis</span><b>20+ analyses</b><small>RMSD · RMSF · Rg · SASA · H-bonds · 2D RMSD · clusters · PCA · FEL · DCCM · DSSP · contacts · energy · T · density · volume</small><code>MDTraj</code></div></div>
+      <div class="fbranch"><span class="blabel">Complexes</span>
+        <div class="fnode s-ana"><span class="tag">Ligand</span><b>Binding analysis</b><small>Ligand RMSD · distance · binding residues · H-bonds · SASA · MM-GBSA (GBn2, AMBER only)</small><code>OpenMM GBn2</code></div></div>
+    </div>
+    <div class="fnode s-out"><span class="tag">Results</span><b>Figures, data and report</b><small>300 dpi and vector figures · CSV/Excel/XVG · PDB structures · XTC · PDF report · zip</small></div>
+  </div>
+
+  <div class="flow" id="wf-gmx" data-flow hidden>
+    <div class="fnode s-in"><span class="tag">Input</span><b>Your protein</b><small>PDB ID from RCSB, or a PDB · CIF · PQR · GRO · PDBQT file (protein only)</small></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Prepare</span><b>Convert and clean</b><small>Convert to PDB · PDBFixer fills gaps ≤ 10 residues and missing atoms</small><code>PDBFixer</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Topology</span><b>Build the topology</b><small>Force field + water, hydrogens rebuilt → .gro, topol.top, posre.itp</small><code>gmx pdb2gmx -ignh</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Box</span><b>Define the box</b><small>Centre the protein · rhombic dodecahedron · your padding</small><code>gmx editconf</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Solvate</span><b>Add water</b><small>spc216.gro (3-site waters) or tip4p.gro</small><code>gmx solvate</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Ions</span><b>Neutralize and add salt</b><small>Replace waters with Na⁺/Cl⁻ to your NaCl concentration</small><code>gmx grompp + genion</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-min"><span class="tag">Minimize</span><b>Steepest descent</b><small>Until max force &lt; 1000 kJ/mol/nm or your step limit</small><code>em.mdp → mdrun</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-eq"><span class="tag">NVT</span><b>Heat with restraints</b><small>V-rescale τ 0.1 ps · new velocities · define = -DPOSRES</small><code>nvt.mdp → mdrun</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-eq"><span class="tag">NPT</span><b>Pressure with restraints</b><small>C-rescale τ 2 ps · 1 bar · continues from the NVT checkpoint</small><code>npt.mdp → mdrun</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prod"><span class="tag">Production</span><b>Free NPT simulation</b><small>PME · 1.0 nm cutoffs · LINCS · protein frames to .xtc · energies to .edr</small><code>md.mdp → mdrun</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prod"><span class="tag">Post-process</span><b>Fix periodic images</b><small>Make molecules whole, centre the protein, extract energies</small><code>gmx trjconv · gmx energy</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-ana"><span class="tag">Analysis</span><b>20+ analyses</b><small>The same MDTraj analysis as OpenMM, so both engines give the same figures</small><code>MDTraj</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-out"><span class="tag">Results</span><b>Figures, data, report and GROMACS files</b><small>All figures and data · structures · XTC · PDF report · .tpr, .top, .mdp, .log</small></div>
+  </div>
+</section>
+
+<!-- 7. LEARN -->
+<section id="learn" class="doc-sec">
+  <div class="kicker">7 · Understand your results</div>
+  <h2>What every analysis means</h2>
+  <p class="sub">Each plot MD Lab makes is explained here: what it is, how it is calculated, how to read it and what to watch out
+    for. The <b>Learn</b> link under every figure brings you straight to its entry.</p>
+  <div class="learn-index reveal">
+    <div><b class="g1">Stability</b><a href="#learn-rmsd">RMSD</a><a href="#learn-rg">Rg</a><a href="#learn-sasa">SASA</a><a href="#learn-hbonds">H-bonds</a></div>
+    <div><b class="g2">Flexibility</b><a href="#learn-rmsf">RMSF</a><a href="#learn-dccm">DCCM</a></div>
+    <div><b class="g3">Conformations</b><a href="#learn-rmsd2d">2D RMSD</a><a href="#learn-clusters">Clustering</a><a href="#learn-pca">PCA</a><a href="#learn-fel">Free energy landscape</a></div>
+    <div><b class="g4">Structure</b><a href="#learn-dssp">DSSP</a><a href="#learn-contact-map">Contact map</a></div>
+    <div><b class="g5">Simulation quality</b><a href="#learn-energy">Energy</a><a href="#learn-temperature">Temperature</a><a href="#learn-density">Density</a><a href="#learn-volume">Box volume</a></div>
+    <div><b class="g6">Protein-ligand</b><a href="#learn-ligand-rmsd">Ligand RMSD</a><a href="#learn-ligand-distance">Distance</a><a href="#learn-ligand-contacts">Binding residues</a><a href="#learn-ligand-hbonds">H-bonds</a><a href="#learn-ligand-sasa">SASA</a><a href="#learn-mmgbsa">MM-GBSA</a></div>
+  </div>
+  {% include "_learn.html" %}
+</section>
+
+<!-- 8-11 -->
+<section id="tips" class="doc-sec">
+  <div class="kicker">8 · Tips</div>
+  <h2>Tips for good simulations</h2>
+  <ul class="tips">
+    <li>Start with a short run (1–5 ns) to check your system, then run the length you need. Many thesis projects use 50–100 ns.</li>
+    <li>Run two or three replicas with different random seeds when you compare systems; one trajectory can be unlucky.</li>
+    <li>Compare like with like: the same engine, force field, water model, length and analysis for every system in a study.</li>
+    <li>For complexes, upload the receptor and ligand from the same docking run. A PDBQT ligand needs its SMILES; a PDB ligand needs it unless the file has all hydrogens.</li>
+    <li>Missing residues at the termini are not built. Trim long disordered tails before submitting; they add water and noise.</li>
+    <li>Your job page shows the live speed in ns/day, so you can see how long the run will take.</li>
+  </ul>
+</section>
+
+<section id="cite" class="doc-sec">
+  <div class="kicker">9 · Citing</div>
+  <h2>How to cite</h2>
+  <p>Describe the protocol from section 3 or 4 in your methods (adjust the numbers to your settings) and cite the tools:</p>
+  <ul class="refs">
+    <li>Eastman P. et al. OpenMM 8: Molecular dynamics simulation with machine learning potentials. <i>J. Phys. Chem. B</i> (2024).</li>
+    <li>Abraham M.J. et al. GROMACS: High performance molecular simulations through multi-level parallelism from laptops to supercomputers. <i>SoftwareX</i> (2015).</li>
+    <li>McGibbon R.T. et al. MDTraj: A modern open library for the analysis of molecular dynamics trajectories. <i>Biophys. J.</i> (2015).</li>
+    <li>Kabsch W., Sander C. Dictionary of protein secondary structure. <i>Biopolymers</i> (1983), for DSSP.</li>
+    <li>For ligands: the Open Force Field Initiative (OpenFF) or GAFF (Wang J. et al., <i>J. Comput. Chem.</i> 2004).</li>
+  </ul>
+</section>
+
+<section id="faq" class="doc-sec">
+  <div class="kicker">10 · FAQ</div>
+  <h2>Frequently asked questions</h2>
+  <div class="faq">
+    <details><summary>Which engine should I choose?</summary><p>Both give standard, publishable results. OpenMM is faster on GPUs and supports protein-ligand complexes here. Choose GROMACS if your supervisor or paper expects GROMACS files (.tpr, .top). See <a href="#compare">the comparison</a>.</p></details>
+    <details><summary>How long should my simulation be?</summary><p>Long enough for the property you study to settle. RMSD and Rg usually settle within a few ns for small, stable proteins; ligand stability and conformational changes need longer, often 50–100 ns, ideally with replicas.</p></details>
+    <details><summary>My job failed. What now?</summary><p>Open the job page: the log shows the step that failed and why. Common causes are missing residues at the termini, unusual residues or a ligand whose bond orders could not be worked out (add its SMILES). Paid time is returned automatically when a run fails. If you are stuck, <a href="#contact">contact us</a>.</p></details>
+    <details><summary>Can I continue a run?</summary><p>Not yet. Start a new run with the length you need.</p></details>
+    <details><summary>Can I open the trajectory in VMD, PyMOL or ChimeraX?</summary><p>Yes. Load the solute topology PDB first, then load the XTC trajectory into it. Water and ions are left out to keep the file small.</p></details>
+  </div>
+</section>
+
+<section id="contact" class="doc-sec">
+  <div class="kicker">11 · Contact</div>
+  <h2>Need help? Contact us</h2>
+  <p>Questions about a run, a class or lab account, or anything in this guide: we are happy to help.</p>
+  <div class="contact-cards">
+    <a class="card contact-card reveal" href="mailto:{{ contact.email }}"><div class="cico mail">{{ icon('mail', 24) }}</div>
+      <div><b>Email</b><span>{{ contact.email }}</span><small>Include your job name or link if it is about a run.</small></div></a>
+    <a class="card contact-card reveal d1" href="{{ contact.whatsapp }}" target="_blank" rel="noopener"><div class="cico wa">{{ icon('chat', 24) }}</div>
+      <div><b>Phone and WhatsApp</b><span>{{ contact.phone_display }}</span><small>Tap to open a WhatsApp chat.</small></div></a>
+  </div>
+</section>
+
+</article>
+</main>
+{% endblock %}

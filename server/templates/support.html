@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Support{% endblock %}
+{% macro qa(q, a, tags) -%}<details class="faq-i" data-k="{{ (q ~ ' ' ~ tags)|lower }}"><summary>{{ q }}</summary><p>{{ a }}</p></details>{%- endmacro %}
+{% block full %}
+<section class="page-hero slim-hero"><div class="wrap">
+  <span class="eyebrow">Help centre</span>
+  <h1>How can we help?</h1>
+  <div class="sup-search"><span>{{ icon('search', 18) }}</span><input type="search" id="faqq" placeholder="Search questions, e.g. failed, ligand, payment" aria-label="Search help"></div>
+</div></section>
+<main class="wrap"><div class="section">
+  <div class="sup-tiles">
+    <a class="card sup-tile" href="/help">{{ icon('book', 20) }}<b>Documentation</b><span>The full guide</span></a>
+    <a class="card sup-tile" href="#trouble">{{ icon('activity', 20) }}<b>Troubleshooting</b><span>Failed or slow runs</span></a>
+    <a class="card sup-tile" href="#account">{{ icon('card', 20) }}<b>Account and billing</b><span>Login, credit, refunds</span></a>
+    <a class="card sup-tile" href="#request">{{ icon('mail', 20) }}<b>Contact us</b><span>Send a request</span></a>
+  </div>
+
+  <div class="faq-wrap">
+    <h2 class="sec-h" id="trouble">Simulations and troubleshooting</h2>
+    <div class="faq">
+      {{ qa("My job failed. What now?", "Open the job page: the log shows the step that failed and why. Common causes are missing residues at the ends, unusual residues, or a ligand whose bonds could not be read (add its SMILES). Paid time comes back automatically when a run fails.", "error log failed crash") }}
+      {{ qa("Which engine should I choose?", "Both give standard, publishable results. OpenMM is faster and supports protein-ligand complexes here. Choose GROMACS if your paper or supervisor expects GROMACS files.", "openmm gromacs engine") }}
+      {{ qa("How long should my simulation be?", "Long enough for what you study to settle. RMSD and Rg settle within a few ns for small stable proteins; ligand stability usually needs 50 to 100 ns, ideally repeated.", "length ns time") }}
+      {{ qa("Why is my job still waiting?", "Jobs run in order. The job page shows your place in the queue and, once running, the live speed. The status page shows whether simulation machines are connected.", "queue waiting slow queued") }}
+      {{ qa("My ligand file was rejected.", "Use SDF, MOL or MOL2 with hydrogens if you can. For PDBQT, also paste the ligand SMILES, because PDBQT does not store bond orders.", "ligand pdbqt sdf smiles docking") }}
+      {{ qa("Can I open the trajectory in VMD, PyMOL or ChimeraX?", "Yes. Load the topology PDB first, then the XTC trajectory into it. Water and ions are left out to keep the file small.", "vmd pymol chimerax xtc trajectory") }}
+      {{ qa("Can I continue a finished run?", "Not yet. Start a new run with the length you need.", "extend continue") }}
+    </div>
+    <h2 class="sec-h" id="account">Account and billing</h2>
+    <div class="faq">
+      {{ qa("How much is free?", "Every account gets " ~ settings.free_monthly_ns ~ " ns of free simulation time each month, for runs up to " ~ settings.free_job_max_ns ~ " ns.", "free credit monthly") }}
+      {{ qa("What happens to paid time if a run fails?", "All of it comes back to your balance automatically. If you cancel a paid run, the unused part comes back.", "refund failed paid credit") }}
+      {{ qa("I forgot my password.", "Send a support request below from the email you signed up with, and we will help you reset it.", "password login forgot reset") }}
+      {{ qa("How long are my results kept?", "Download what you need: result files are deleted " ~ settings.result_retention_days ~ " days after a run finishes.", "delete keep retention download") }}
+      {{ qa("Who can see my structures and results?", "Only you and the site administrator.", "privacy private data") }}
+      {{ qa("Can my lab or department buy time together?", "Yes. See the institutions page or send us a request.", "group lab university bulk") }}
+    </div>
+    <p class="muted" id="nofaq" hidden>No questions match. Try another word or send us a request below.</p>
+  </div>
+
+  <section class="contact-split" id="request">
+    <div class="cs-copy">
+      <h2>Send a support request</h2>
+      <p class="muted">For a run, include its name or link. We reply by email.</p>
+      <ul class="cs-list">
+        <li>{{ icon('mail', 16) }} <a href="mailto:{{ contact.email }}">{{ contact.email }}</a></li>
+        <li>{{ icon('chat', 16) }} <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }} (WhatsApp)</a></li>
+        <li>{{ icon('activity', 16) }} <a href="/status">System status</a></li>
+      </ul>
+    </div>
+    <div class="card cs-form">
+      {% if sent %}<div class="ok"><b>Thank you.</b> Your request has reached us and we will reply by email.</div>
+      {% else %}
+      {% if error %}<div class="err">{{ error }}</div>{% endif %}
+      <form method="post" action="/support#request" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="hp" aria-hidden="true"><label>Website</label><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+        <div class="row2">
+          <div><label>Name</label><input type="text" name="name" maxlength="120" value="{{ form.name or (user.name if user else '') or '' }}"></div>
+          <div><label>Email</label><input type="email" name="email" maxlength="160" required value="{{ form.email or (user.email if user else '') }}"></div>
+        </div>
+        <div class="row2">
+          <div><label>Topic</label><select name="topic">{% for v, l in topics %}<option value="{{ v }}" {{ 'selected' if form.topic == v }}>{{ l }}</option>{% endfor %}</select></div>
+          <div><label>Job name or link <span class="muted">(optional)</span></label><input type="text" name="job_ref" maxlength="120" value="{{ form.job_ref or '' }}"></div>
+        </div>
+        <label>Message</label><textarea name="message" rows="5" maxlength="5000" required>{{ form.message or '' }}</textarea>
+        <div><button class="btn primary">Send request</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+</div></main>
+{% endblock %}
+{% block scripts %}<script>
+(function(){var q=document.getElementById('faqq'),items=document.querySelectorAll('.faq-i'),none=document.getElementById('nofaq');
+ q.addEventListener('input',function(){var t=q.value.trim().toLowerCase(),n=0;
+  items.forEach(function(d){var hit=!t||d.dataset.k.indexOf(t)>=0||d.textContent.toLowerCase().indexOf(t)>=0;d.hidden=!hit;if(hit)n++;if(t&&hit)d.open=true;if(!t)d.open=false;});
+  none.hidden=n>0;
+  document.querySelectorAll('.faq-wrap .faq').forEach(function(f){var h=f.previousElementSibling;var any=[].some.call(f.children,function(c){return !c.hidden});f.hidden=!any;if(h)h.hidden=!any;});
+  });
+})();
+</script>{% endblock %}

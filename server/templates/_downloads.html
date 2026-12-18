@@ -1,0 +1,24 @@
+{# Download menus shared by the job page and the sample page. base = "/jobs/<id>" or "/samples" #}
+{% macro fig_links(f, base) -%}
+<div class="dl"><span>Figure</span>{% for k, lab in f.images %}<a href="{{ base }}/export/{{ f.stem }}.{{ k }}" download title="{{ lab }}{{ ' (300 dpi)' if k in ('png','jpg','tiff') else ' (vector)' }}">{{ lab }}</a>{% endfor %}</div>
+{% if f.datafmts %}<div class="dl"><span>Data</span>{% for k, lab in f.datafmts %}<a href="{{ base }}/export/{{ f.dstem }}.{{ k }}" download>{{ lab }}</a>{% endfor %}</div>{% endif %}
+{% if f.learn_url %}<a class="learn-link" href="{{ f.learn_url }}" target="_blank" rel="noopener" title="What is {{ f.learn_name }}, how it is calculated and how to read it"><span class="lb">i</span>Learn {{ f.learn_name }} <span class="arr">→</span></a>{% endif %}
+{%- endmacro %}
+
+{% macro all_bar(base, image_formats, data_formats) -%}
+<div class="card dlbar">
+  <div class="dl"><span>All figures as</span>{% for k, lab in image_formats %}<a href="{{ base }}/export-all/{{ k }}.zip" download>{{ lab }}</a>{% endfor %}</div>
+  <div class="dl"><span>All data as</span>{% for k, lab in data_formats %}<a href="{{ base }}/export-all/{{ k }}.zip" download>{{ lab }}</a>{% endfor %}</div>
+  <p class="small muted" style="margin:8px 0 0">PNG, JPG and TIFF are 300 dpi. PDF, SVG and EPS are vector files that stay sharp at any size, which most journals prefer; text stays editable in Illustrator or Inkscape. XVG opens in Grace/xmgrace like GROMACS output.</p>
+</div>
+{%- endmacro %}
+
+{% macro structures_card(structures, base_raw) -%}
+{% if structures %}
+<h3>Structures and trajectory</h3>
+<p class="small muted">A graph is a picture and a table of numbers, so it can't be saved as PDB. PDB holds 3D coordinates, so the structures behind the graphs are here instead.</p>
+<div class="card"><table>
+{% for fn, name, desc in structures %}<tr><td><a href="{{ base_raw }}/{{ fn }}" download><b>{{ name }}</b></a></td><td class="small muted">{{ desc }}</td><td class="small"><code>{{ fn }}</code></td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{%- endmacro %}

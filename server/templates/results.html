@@ -1,0 +1,33 @@
+{% extends "_app.html" %}{% from "_icons.html" import icon %}{% block title %}Results and analysis{% endblock %}
+{% block app %}
+<div class="app-head">
+  <div><h1 class="app-title">Results and analysis</h1><p class="muted">Finished simulations. Tick two or more to compare their plots.</p></div>
+  <a class="btn ghost" href="/samples">{{ icon('image', 15) }} Sample results</a>
+</div>
+{% if jobs %}
+<form method="get" action="/compare" id="cmpf">
+<div class="card table-card">
+<table><tr><th></th><th>Name</th><th>Project</th><th>System</th><th>Length</th><th>Finished (UTC)</th><th></th></tr>
+{% for j in jobs %}<tr>
+ <td>{% if not j.results_deleted %}<input type="checkbox" class="pick" value="{{ j.id }}" aria-label="Select {{ j.name }}">{% endif %}</td>
+ <td><a href="/jobs/{{ j.id }}"><b>{{ j.name }}</b></a></td>
+ <td class="small">{{ j.pname or '—' }}</td>
+ <td class="small">{{ 'Protein-ligand' if j.system_type=='protein_ligand' else 'Protein' }} · {{ 'GROMACS' if j.engine=='gromacs' else 'OpenMM' }}</td>
+ <td>{{ j.prod_ns }} ns</td>
+ <td class="small muted">{{ (j.finished_at or '')[:16].replace('T',' ') }}</td>
+ <td>{% if j.results_deleted %}<span class="small muted">Files removed after 30 days</span>{% else %}<a class="small" href="/jobs/{{ j.id }}">Open</a> · <a class="small" href="/jobs/{{ j.id }}/download">Download</a>{% endif %}</td></tr>{% endfor %}
+</table></div>
+<input type="hidden" name="jobs" id="cmpj">
+<div class="cmp-bar"><button class="btn primary" id="cmpb" disabled>Compare selected</button><span class="muted small" id="cmpn">Select at least two runs.</span></div>
+</form>
+{% else %}
+<div class="card empty">{{ icon('chart', 28) }}<b>No finished simulations yet</b><span>When a run finishes, its figures, data and report appear here.</span>
+  <div class="empty-acts"><a class="btn primary small" href="/submit">Start a simulation</a><a class="btn ghost small" href="/samples">See sample results</a></div></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+(function(){var f=document.getElementById('cmpf');if(!f)return;var b=document.getElementById('cmpb'),n=document.getElementById('cmpn');
+ function up(){var v=[].slice.call(f.querySelectorAll('.pick:checked')).map(function(x){return x.value});document.getElementById('cmpj').value=v.join(',');
+  b.disabled=v.length<2;n.textContent=v.length<2?'Select at least two runs.':(v.length>6?'Up to six runs at once.':v.length+' runs selected.');if(v.length>6)b.disabled=true;}
+ f.addEventListener('change',up);up();})();
+</script>{% endblock %}

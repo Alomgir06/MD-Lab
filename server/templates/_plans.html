@@ -1,0 +1,35 @@
+{# Plan cards, used on the homepage and on /pricing. Prices in BDT with an approximate USD value. #}
+{% set rate = settings.usd_bdt_rate %}
+{% set dpct = settings.first_purchase_discount_pct|float %}{% set dprice = (settings.pack_price_bdt|float * (100 - dpct) / 100)|round|int %}
+<div class="plans plans4">
+  <div class="card plan reveal" id="plan-free"><b>Free</b><div class="who">Students and everyone</div>
+    <div class="price">0 <small>BDT</small></div><div class="usd">$0</div><div class="muted">every month, for every account</div>
+    <ul><li>Runs up to {{ settings.free_job_max_ns }} ns each</li><li>{{ settings.free_monthly_ns }} ns free per month</li>
+      <li>Protein and protein-ligand</li><li>All 20+ analyses and PDF report</li></ul>
+    <a class="btn ghost block" href="{{ '/submit' if user else '/signup' }}">Start free</a></div>
+
+  <div class="card plan pro reveal d1" id="plan-pack"><span class="tag">For theses and papers</span><b>Access pack</b><div class="who">Students and researchers</div>
+    {% if dpct > 0 %}<div class="price"><s class="was">{{ bdt(settings.pack_price_bdt) }}</s> {{ bdt(dprice) }} <small>BDT</small></div>
+    <div class="usd">≈ {{ usd(dprice, rate) }} <span>(then {{ usd(settings.pack_price_bdt, rate) }})</span></div>
+    <div class="offer">{{ dpct|round|int }}% off your first pack</div>{% else %}
+    <div class="price">{{ bdt(settings.pack_price_bdt) }} <small>BDT</small></div><div class="usd">≈ {{ usd(settings.pack_price_bdt, rate) }}</div>{% endif %}
+    <div class="muted">for {{ settings.pack_ns }} ns, pay once</div>
+    <ul><li>Runs up to {{ settings.max_prod_ns }} ns each</li><li>Priority in the queue</li><li>Time never expires</li>
+      <li>Failed runs refunded automatically</li></ul>
+    <a class="btn primary block" href="{{ '/billing' if user else '/signup' }}">Buy access</a></div>
+
+  <div class="card plan reveal d2" id="plan-group"><b>Research Group</b><div class="who">Labs and research teams</div>
+    <div class="price">{{ bdt(settings.group_price_bdt) }} <small>BDT / month</small></div><div class="usd">≈ {{ usd(settings.group_price_bdt, rate) }} per month</div>
+    <div class="muted">{{ bdt(settings.group_ns) }} ns shared each month</div>
+    <ul><li>Up to {{ settings.group_members }} member accounts</li><li>Runs up to {{ settings.max_prod_ns }} ns each</li>
+      <li>Priority in the queue</li><li>Same protocol for every member</li></ul>
+    <a class="btn ghost block" href="/about#contact">Contact us</a></div>
+
+  <div class="card plan reveal d3" id="plan-university"><b>University</b><div class="who">Departments and courses</div>
+    <div class="price">{{ bdt(settings.uni_price_bdt) }} <small>BDT / semester</small></div><div class="usd">≈ {{ usd(settings.uni_price_bdt, rate) }} per semester</div>
+    <div class="muted">{{ bdt(settings.uni_ns) }} ns shared per semester</div>
+    <ul><li>Up to {{ settings.uni_members }} student and staff accounts</li><li>Runs up to {{ settings.max_prod_ns }} ns each</li>
+      <li>Priority in the queue</li><li>Built-in guide for teaching MD</li></ul>
+    <a class="btn ghost block" href="/about#contact">Contact us</a></div>
+</div>
+<p class="center small muted plans-note">Prices are charged in Bangladeshi taka (BDT). Dollar amounts are approximate, at {{ rate }} BDT = 1 USD. Research Group and University plans are set up for you after you contact us.</p>

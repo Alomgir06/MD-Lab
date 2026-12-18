@@ -1,0 +1,99 @@
+{% extends "_app.html" %}{% block title %}New simulation{% endblock %}
+{% block app %}
+<div class="section" style="max-width:980px">
+<h2>New simulation</h2>
+<p class="muted">Free: up to <b>{{ quota.free_job_max_ns|round(0)|int }} ns</b> per run, <b>{{ quota.free_left_ns|round(1) }} ns</b> left this month.
+  Paid balance: <b>{{ quota.credit_ns|round(1) }} ns</b> (<a href="/billing">buy time</a>). Paid runs go up to {{ quota.max_prod_ns|round(0)|int }} ns.</p>
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<form class="stack" method="post" action="/submit" enctype="multipart/form-data" id="f">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset><legend>1. Engine</legend>
+  <div class="choice">
+    <label><input type="radio" name="engine" value="openmm" checked onchange="sync()"><span class="opt"><b>OpenMM</b><span>GPU-fast, AMBER ff14SB/ff19SB or CHARMM36, protein and protein-ligand, 2 or 4 fs.</span></span></label>
+    <label><input type="radio" name="engine" value="gromacs" onchange="sync()"><span class="opt"><b>GROMACS</b><span>The classic engine, AMBER99SB-ILDN, CHARMM27, AMBER03 or OPLS-AA. Protein systems; you also get .tpr/.top files.</span></span></label>
+  </div>
+</fieldset>
+<fieldset><legend>2. System</legend>
+  <div class="row2">
+    <div><label>Job name</label><input type="text" name="name" value="{{ form.name if form else 'my-simulation' }}" maxlength="60"></div>
+    <div><label>Project <span class="muted">(optional)</span></label><select name="project_id"><option value="">No project</option>{% for p in projects or [] %}<option value="{{ p.id }}" {% if form and form.project_id|string == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+      <div class="hint">{% if projects %}Group related runs together.{% else %}<a href="/projects">Create a project</a> to group related runs.{% endif %}</div></div>
+  </div>
+  <label>System type</label>
+  <div class="choice">
+    <label><input type="radio" name="system_type" value="protein" {% if not form or form.system_type!='protein_ligand' %}checked{% endif %} onchange="sync()"><span class="opt"><b>Protein in water</b><span>Apo protein, solvated and neutralized.</span></span></label>
+    <label><input type="radio" name="system_type" value="protein_ligand" id="st_pl" {% if form and form.system_type=='protein_ligand' %}checked{% endif %} onchange="sync()"><span class="opt"><b>Protein-ligand complex</b><span>Docked pose from AutoDock Vina, Glide, GOLD, PyRx or similar.</span></span></label>
+  </div>
+  <div class="row2">
+    <div><label>PDB ID</label><input type="text" name="pdb_id" placeholder="e.g. 1UBQ" maxlength="4" value="{{ form.pdb_id if form else '' }}">
+      <div class="hint">Downloaded from the RCSB PDB. Or upload a file instead.</div></div>
+    <div><label>Protein structure file</label><input type="file" name="protein_file" accept=".pdb,.ent,.cif,.mmcif,.pqr,.gro,.pdbqt">
+      <div class="hint">PDB, ENT, mmCIF/CIF, PQR, GRO or PDBQT (the receptor from your docking run).</div>
+      <div class="hint">Waters, ions and other non-protein molecules are removed.</div></div>
+  </div>
+  <div id="ligbox" style="display:none">
+    <label>Ligand in its docked pose</label><input type="file" name="ligand_file" accept=".sdf,.mol,.mol2,.pdbqt,.pdb">
+    <div class="hint">SDF, MOL, MOL2, PDBQT (Vina output; the first pose is used) or PDB. Coordinates must match the protein file from the same docking run. Missing hydrogens are added for you.</div>
+    <label>Ligand SMILES <span class="muted">(needed for PDBQT; recommended for PDB)</span></label><input type="text" name="ligand_smiles" maxlength="400" placeholder="e.g. CC(=O)Oc1ccccc1C(=O)O" value="{{ form.ligand_smiles if form and form.ligand_smiles else '' }}">
+    <div class="hint">PDBQT and PDB files do not store double bonds or charges. With the SMILES we copy them exactly. A PDB ligand that has all its hydrogens can also work without it. SDF, MOL and MOL2 need no SMILES.</div>
+    <label>Ligand force field</label><select name="ligand_ff">{% for v,l in choices.ligand_ff %}<option value="{{v}}">{{l}}</option>{% endfor %}</select>
+  </div>
+  <div id="gmxnote" class="hint" style="display:none">GROMACS runs protein-only systems for now. For protein-ligand complexes choose OpenMM.</div>
+</fieldset>
+<fieldset><legend>3. Simulation length</legend>
+  <div class="row3">
+    <div><label>Production time (ns)</label><input type="number" id="prod" name="prod_ns" step="0.01" min="0.01" max="{{ quota.max_prod_ns }}" value="{{ form.prod_ns if form and form.prod_ns else quota.free_job_max_ns|round(0)|int }}" oninput="tier()">
+      <div class="hint">Free up to {{ quota.free_job_max_ns|round(0)|int }} ns, paid up to {{ quota.max_prod_ns|round(0)|int }} ns.</div></div>
+    <div><label>Equilibration time (ns)</label><input type="number" name="equil_ns" step="0.01" min="0.01" max="5" value="0.2">
+      <div class="hint">Split into NVT then NPT, with restraints.</div></div>
+    <div><label>Time step</label><select name="timestep_fs" id="dt">{% for v,l in choices.timestep_fs %}<option value="{{v}}">{{l}}</option>{% endfor %}</select></div>
+  </div>
+  <div class="tier-box free" id="tierbox"><div class="big" id="tierhead">Free run</div><div id="tiertext"></div></div>
+</fieldset>
+<fieldset><legend>4. Force field and environment</legend>
+  <div class="row3">
+    <div id="ommff"><label>Force field</label><select name="forcefield" id="ff" onchange="waters()">{% for v,l in choices.forcefield %}<option value="{{v}}">{{l}}</option>{% endfor %}</select></div>
+    <div id="ommw"><label>Water model</label><select name="water" id="water">{% for v,l in choices.water %}<option value="{{v}}">{{l}}</option>{% endfor %}</select></div>
+    <div id="gmxff" style="display:none"><label>Force field</label><select name="gmx_forcefield" id="gff" onchange="waters()">{% for v,l in choices.gmx_forcefield %}<option value="{{v}}">{{l}}</option>{% endfor %}</select></div>
+    <div id="gmxw" style="display:none"><label>Water model</label><select name="gmx_water" id="gwater">{% for v,l in choices.gmx_water %}<option value="{{v}}">{{l}}</option>{% endfor %}</select></div>
+    <div><label>Salt (NaCl, M)</label><input type="number" name="ionic_strength_M" step="0.01" min="0" max="1" value="0.15"></div>
+    <div><label>Temperature (K)</label><input type="number" name="temperature_K" step="1" min="250" max="400" value="300"></div>
+    <div><label>Pressure (bar)</label><input type="number" name="pressure_bar" step="0.1" min="0.5" max="10" value="1"></div>
+    <div><label>Box padding (nm)</label><input type="number" name="padding_nm" step="0.1" min="0.6" max="2" value="1.0"></div>
+  </div>
+  <details class="adv"><summary>Advanced settings</summary>
+  <div class="row3">
+    <div><label>Max minimization steps</label><input type="number" name="min_steps" min="100" max="50000" value="5000"></div>
+    <div><label>Save a frame every (ps)</label><input type="number" name="save_ps" min="1" max="1000" value="10"></div>
+    <div><label>Protonation pH</label><input type="number" name="ph" step="0.1" min="2" max="12" value="7.0"></div>
+    <div><label>Random seed (0 = random)</label><input type="number" name="seed" min="0" value="0"></div>
+  </div></details>
+</fieldset>
+<button class="btn primary big" id="go">Submit simulation</button>
+</form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const Q={free_max:{{ quota.free_job_max_ns }},free_left:{{ quota.free_left_ns }},credit:{{ quota.credit_ns }},max:{{ quota.max_prod_ns }},pack:{{ quota.pack_ns }},price:{{ quota.pack_price_bdt }}};
+const okWater={amber14:["tip3p","opc","tip3pfb","spce"],amber19:["tip3p","opc","tip3pfb","spce"],charmm36:["tip3p","spce"],
+ "amber99sb-ildn":["tip3p","spce","tip4p"],charmm27:["tip3p","tip4p"],amber03:["tip3p","spce"],oplsaa:["tip4p","spce","tip3p"]};
+function eng(){return document.querySelector('input[name=engine]:checked').value;}
+function waters(){[['ff','water'],['gff','gwater']].forEach(([a,b])=>{const f=document.getElementById(a).value,w=document.getElementById(b);
+  [...w.options].forEach(o=>{o.disabled=!okWater[f].includes(o.value)}); if(w.selectedOptions[0].disabled) w.value=[...w.options].find(o=>!o.disabled).value;});}
+function sync(){const g=eng()==='gromacs';const pl=document.getElementById('st_pl');
+  if(g&&pl.checked){document.querySelector('input[name=system_type][value=protein]').checked=true;}
+  pl.disabled=g; document.getElementById('gmxnote').style.display=g?'block':'none';
+  ['ommff','ommw'].forEach(i=>document.getElementById(i).style.display=g?'none':'');['gmxff','gmxw'].forEach(i=>document.getElementById(i).style.display=g?'':'none');
+  document.getElementById('ligbox').style.display=document.querySelector('input[name=system_type]:checked').value==='protein_ligand'?'block':'none';
+  waters(); tier();}
+function tier(){const ns=parseFloat(document.getElementById('prod').value)||0,box=document.getElementById('tierbox'),h=document.getElementById('tierhead'),t=document.getElementById('tiertext'),go=document.getElementById('go');
+  go.disabled=false;
+  if(ns<=Q.free_max&&ns<=Q.free_left+1e-9){box.className='tier-box free';h.textContent='Free run';t.textContent=`Uses ${ns} ns of your free time (${Q.free_left} ns left this month).`;}
+  else if(ns>Q.max){box.className='tier-box short';h.textContent='Too long';t.textContent=`The longest run is ${Q.max} ns.`;go.disabled=true;}
+  else if(Q.credit+1e-9>=ns){box.className='tier-box paid';h.textContent='Paid run';t.textContent=`Uses ${ns} ns of your ${Q.credit} ns paid balance. Paid runs go first in the queue.`;}
+  else{box.className='tier-box short';h.textContent='Needs paid time';const packs=Math.ceil((ns-Q.credit)/Q.pack);
+    t.innerHTML=`${ns>Q.free_max?'Free runs are up to '+Q.free_max+' ns':'You have '+Q.free_left+' ns of free time left'}. Your paid balance is ${Q.credit} ns. <a href="/billing">Buy ${packs} pack${packs>1?'s':''} (${(packs*Q.price).toLocaleString()} BDT)</a>.`;go.disabled=true;}}
+sync();
+</script>
+{% endblock %}

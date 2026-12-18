@@ -1,0 +1,50 @@
+{% extends "_app.html" %}{% from "_icons.html" import icon %}{% block title %}My projects{% endblock %}
+{% block app %}
+<div class="app-head">
+  <div><h1 class="app-title">My projects</h1><p class="muted">Group the runs for one research question, such as a protein target and its ligands.</p></div>
+  <a class="btn primary" href="#new" onclick="document.getElementById('new').open=true">{{ icon('nodes', 16) }} New project</a>
+</div>
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+
+<details class="card new-proj" id="new" {% if open_new or not total %}open{% endif %}>
+  <summary><b>Create a project</b></summary>
+  <form method="post" action="/projects" class="stack proj-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row2">
+      <div><label>Project name</label><input type="text" name="name" maxlength="100" required placeholder="e.g. Anticancer drug discovery"></div>
+      <div><label>Protein name or PDB ID</label><input type="text" name="target" maxlength="120" placeholder="e.g. EGFR kinase, 1M17"></div>
+    </div>
+    <label>Research description</label><textarea name="description" rows="3" maxlength="2000" placeholder="What are you trying to find out?"></textarea>
+    <input type="hidden" name="status" value="active">
+    <div><button class="btn primary">Create project</button></div>
+  </form>
+</details>
+
+{% if total %}
+<form class="filter-bar" method="get" action="/projects">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search by name, target or description" aria-label="Search projects">
+  <select name="status" aria-label="Filter by status" onchange="this.form.submit()"><option value="">All statuses</option>
+    {% for v, l in statuses %}<option value="{{ v }}" {{ 'selected' if status == v }}>{{ l }}</option>{% endfor %}</select>
+  <button class="btn ghost small">Search</button>
+  {% if q or status %}<a class="small" href="/projects">Clear</a>{% endif %}
+</form>
+{% endif %}
+
+{% if projects %}
+<div class="proj-grid">
+  {% for pr in projects %}
+  <a class="card proj-card" href="/projects/{{ pr.id }}">
+    <div class="pc-top"><b>{{ pr.name }}</b><span class="badge ps-{{ pr.status }}">{{ pr.status }}</span></div>
+    <div class="pc-target">{{ icon('molecule', 15) }} {{ pr.target or 'No target set' }}</div>
+    {% if pr.description %}<p>{{ pr.description|truncate(120, True, '…') }}</p>{% endif %}
+    <div class="pc-meta"><span>{{ pr.njobs }} simulation{{ '' if pr.njobs == 1 else 's' }}</span><span>{{ pr.ndone }} done</span>{% if pr.nactive %}<span>{{ pr.nactive }} running</span>{% endif %}<span class="muted">Created {{ pr.created_at[:10] }}</span></div>
+  </a>
+  {% endfor %}
+</div>
+{% elif total %}
+<div class="card empty">{{ icon('search', 26) }}<b>No projects match</b><span>Try another word or clear the filter.</span><a class="btn ghost small" href="/projects">Show all projects</a></div>
+{% else %}
+<div class="card empty">{{ icon('nodes', 28) }}<b>No projects yet</b>
+  <span>Example: <i>Anticancer drug discovery</i> → target EGFR → ligand A, B and C → results for each run.</span></div>
+{% endif %}
+{% endblock %}

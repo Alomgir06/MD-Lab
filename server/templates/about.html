@@ -1,0 +1,89 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}About{% endblock %}
+{% block full %}
+<section class="page-hero">
+  <div class="wrap">
+    <span class="eyebrow">About MD Lab</span>
+    <h1>Molecular dynamics should not be a <span class="grad-text">privilege.</span></h1>
+    <p class="lead">Simulation time, ready protocols and automatic analysis at a price a student can pay.</p>
+  </div>
+</section>
+
+<main class="wrap">
+  <section class="band-tight">
+    <div class="grid2 about-intro">
+      <div class="reveal">
+        <div class="kicker">Why MD Lab exists</div>
+        <h2>The tools are expensive. The ideas are not.</h2>
+        <p>Good molecular dynamics needs software, a GPU and weeks of setup. Many students stop at docking because of that.</p>
+        <p>With MD Lab you upload a structure in your browser, and we handle the hardware, the protocol and the analysis.</p>
+      </div>
+      <div class="reveal d1">
+        <div class="card cost-card">
+          <div class="row-cost"><span>Commercial MD software licence</span><b>very costly</b></div>
+          <div class="row-cost"><span>GPU workstation</span><b>very costly</b></div>
+          <div class="row-cost"><span>Weeks of setup and scripting</span><b>your time</b></div>
+          <div class="row-cost total"><span>MD Lab</span><b>{{ settings.free_monthly_ns }} ns free every month,<br>then a small fee per run</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band-tight">
+    <div class="grid3">
+      <div class="card hover mvv reveal"><div class="ico">{{ icon('target', 24) }}</div><h3>Our mission</h3>
+        <p>Make good molecular dynamics affordable and easy for every researcher.</p></div>
+      <div class="card hover mvv reveal d1"><div class="ico">{{ icon('eye', 24) }}</div><h3>Our vision</h3>
+        <p>Test a strong idea with simulation the week it is born.</p></div>
+      <div class="card hover mvv reveal d2"><div class="ico">{{ icon('shield', 24) }}</div><h3>Our promise</h3>
+        <p>Documented methods, no subscription, refunds for failed runs, private data.</p></div>
+    </div>
+  </section>
+
+  <section class="band-tight">
+    <div class="center reveal"><div class="kicker">What you get</div><h2>Everything between your structure and your figures</h2></div>
+    <div class="grid4" style="margin-top:28px">
+      <div class="card feature reveal"><div class="ico">{{ icon('atom') }}</div><h4>Two trusted engines</h4><p>OpenMM and GROMACS, with standard AMBER and CHARMM force fields.</p></div>
+      <div class="card feature reveal d1"><div class="ico">{{ icon('molecule') }}</div><h4>Proteins and complexes</h4><p>Protein in water, or a docked protein–ligand complex.</p></div>
+      <div class="card feature reveal d2"><div class="ico">{{ icon('chart') }}</div><h4>20+ automatic analyses</h4><p>RMSD, RMSF, Rg, SASA, H-bonds, PCA and more.</p></div>
+      <div class="card feature reveal d3"><div class="ico">{{ icon('card') }}</div><h4>Pay per sample</h4><p>{{ settings.free_job_max_ns }} ns free, then {{ settings.pack_price_bdt }} BDT (about {{ usd(settings.pack_price_bdt, settings.usd_bdt_rate) }}) per {{ settings.pack_ns }} ns, by card or mobile banking.</p></div>
+    </div>
+  </section>
+
+  <section class="band-tight">
+    <div class="center reveal"><div class="kicker">Founder</div><h2>The person behind MD Lab</h2></div>
+    <div class="founder card reveal">
+      <div class="photo"><img src="/media/team/alomgir-hossain.jpg" alt="Alomgir Hossain" width="260" height="260"></div>
+      <div class="info">
+        <h3>Alomgir Hossain</h3>
+        <ul class="roles">
+          <li><b>Founder</b>, MD Lab</li>
+          <li><b>Co-founder and Trainer</b>, Computational Biosciences and Chemistry Research Organization</li>
+        </ul>
+        <p>MD Lab grew out of teaching students who had the ideas but not the hardware to run their own simulations.</p>
+        <div class="links">
+          <a class="btn primary" href="https://alomgir-h.netlify.app/" target="_blank" rel="noopener">Personal website ↗</a>
+          <a class="btn ghost" href="https://sites.google.com/view/cbc-ro/home" target="_blank" rel="noopener">CBC Research Organization ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band-tight" id="contact">
+    <div class="center reveal"><div class="kicker">Contact</div><h2>Questions? Talk to us.</h2>
+      <p class="sub">A failed run, a lab account or anything else. <a href="/support">Help Centre</a> · <a href="/institutions">Institutions</a></p></div>
+    <div class="contact-cards">
+      <a class="card contact-card reveal" href="mailto:{{ contact.email }}"><div class="cico mail">{{ icon('mail', 24) }}</div>
+        <div><b>Email</b><span>{{ contact.email }}</span><small>Include your job name or link if it is about a run.</small></div></a>
+      <a class="card contact-card reveal d1" href="{{ contact.whatsapp }}" target="_blank" rel="noopener"><div class="cico wa">{{ icon('chat', 24) }}</div>
+        <div><b>Phone and WhatsApp</b><span>{{ contact.phone_display }}</span><small>Tap to open a WhatsApp chat.</small></div></a>
+    </div>
+  </section>
+
+  <section class="band-tight">
+    <div class="cta-band reveal">
+      <div><h2>Run your first simulation today</h2><div>{{ settings.free_job_max_ns }} ns free. No installation, no command line.</div></div>
+      <a class="btn big" href="{{ '/submit' if user else '/signup' }}">Start free</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

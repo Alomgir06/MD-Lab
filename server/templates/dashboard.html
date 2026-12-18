@@ -1,0 +1,74 @@
+{% extends "_app.html" %}{% from "_icons.html" import icon %}{% block title %}Dashboard{% endblock %}
+{% block app %}
+<div class="app-head">
+  <div><h1 class="app-title">Welcome back, Researcher.</h1>
+    <p class="muted">Your simulations, projects and credit in one place.</p></div>
+</div>
+
+<div class="kpi4">
+  <div class="card kpi2"><span class="k-ico">{{ icon('activity', 18) }}</span><div class="v">{{ k.total }}</div><div class="l">Total simulations</div></div>
+  <div class="card kpi2"><span class="k-ico run">{{ icon('clock', 18) }}</span><div class="v">{{ k.running }}</div><div class="l">Running{% if k.queued %} · {{ k.queued }} waiting{% endif %}</div></div>
+  <div class="card kpi2"><span class="k-ico ok">{{ icon('target', 18) }}</span><div class="v">{{ k.done }}</div><div class="l">Completed{% if k.failed %} · {{ k.failed }} failed{% endif %}</div></div>
+  <div class="card kpi2"><span class="k-ico cr">{{ icon('card', 18) }}</span><div class="v">{{ (quota.free_left_ns + quota.credit_ns)|round(1) }} <small>ns</small></div><div class="l">Available to run</div></div>
+</div>
+
+<div class="dash-grid">
+  <section class="card dash-card span2">
+    <div class="dc-head"><h2>Recent simulations</h2><a href="/jobs">View all</a></div>
+    {% if recent %}
+    <ul class="row-list">
+      {% for j in recent %}<li><a href="/jobs/{{ j.id }}"><b>{{ j.name }}</b>
+        <small>{{ 'Protein-ligand' if j.system_type=='protein_ligand' else 'Protein' }} · {{ 'GROMACS' if j.engine=='gromacs' else 'OpenMM' }} · {{ j.prod_ns }} ns{% if j.pname %} · {{ j.pname }}{% endif %}</small></a>
+        <span class="badge b-{{ j.status }}">{{ j.status }}</span></li>{% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty">{{ icon('atom', 28) }}<b>No simulations yet</b><span>Upload a PDB file or type a PDB ID. Your first {{ quota.free_left_ns|round(0)|int }} ns this month are free.</span>
+      <a class="btn primary small" href="/submit">Start a simulation</a></div>
+    {% endif %}
+  </section>
+
+  <section class="card dash-card">
+    <div class="dc-head"><h2>Quick actions</h2></div>
+    <div class="qa">
+      <a href="/submit">{{ icon('bolt', 18) }}<span>Start new simulation</span></a>
+      <a href="/projects#new">{{ icon('nodes', 18) }}<span>Create project</span></a>
+      <a href="/samples">{{ icon('image', 18) }}<span>View sample results</span></a>
+      <a href="/compare">{{ icon('chart', 18) }}<span>Compare runs</span></a>
+    </div>
+  </section>
+
+  <section class="card dash-card span2">
+    <div class="dc-head"><h2>Simulation activity</h2><span class="muted small">Last 30 days · {{ active_month }} submitted</span></div>
+    {% set mx = (activity|map(attribute='n')|max) or 1 %}
+    <div class="act-chart" role="img" aria-label="Simulations submitted per day over the last 30 days">
+      {% for d in activity %}<span class="act-bar" style="--h:{{ ((d.n / mx) * 100)|round(0) }}%" title="{{ d.day }}: {{ d.n }} submitted, {{ d.done }} finished"></span>{% endfor %}
+    </div>
+    <div class="act-axis"><span>{{ activity[0].day[5:] }}</span><span>Today</span></div>
+    {% if not active_month %}<p class="muted small" style="margin:8px 0 0">Nothing submitted in the last 30 days.</p>{% endif %}
+  </section>
+
+  <section class="card dash-card">
+    <div class="dc-head"><h2>Credit balance</h2><a href="/billing">Billing</a></div>
+    <div class="credit-rows">
+      <div><span>Free this month</span><b>{{ quota.free_left_ns|round(1) }} / {{ quota.free_monthly_ns|round(0)|int }} ns</b></div>
+      <div class="bar"><i style="width:{{ ((quota.free_left_ns / (quota.free_monthly_ns or 1)) * 100)|round(0) }}%"></i></div>
+      <div><span>Paid balance</span><b>{{ quota.credit_ns|round(1) }} ns</b></div>
+      <div><span>Runs at once</span><b>{{ quota.active }} / {{ quota.max_active }}</b></div>
+    </div>
+  </section>
+
+  <section class="card dash-card span3">
+    <div class="dc-head"><h2>Recent projects</h2><a href="/projects">All projects</a></div>
+    {% if projects %}
+    <div class="proj-mini">
+      {% for pr in projects %}<a class="pm" href="/projects/{{ pr.id }}"><b>{{ pr.name }}</b>
+        <small>{{ pr.target or 'No target set' }}</small>
+        <span class="muted small">{{ pr.njobs }} run{{ '' if pr.njobs == 1 else 's' }} · {{ pr.ndone }} done</span></a>{% endfor %}
+    </div>
+    {% else %}
+    <div class="empty slim">{{ icon('nodes', 24) }}<b>No projects yet</b><span>A project keeps the runs for one research question together, for example one protein target and its ligands.</span>
+      <a class="btn ghost small" href="/projects#new">Create a project</a></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

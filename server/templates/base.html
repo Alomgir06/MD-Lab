@@ -1,0 +1,157 @@
+<!doctype html>
+{% set path = request.url.path %}{% set is_app = path.startswith(('/jobs', '/billing', '/admin', '/submit', '/dashboard', '/projects', '/results', '/compare', '/account')) %}
+{% from "_icons.html" import icon %}
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}MD Lab{% endblock %} · MD Lab</title>
+<meta name="description" content="MD Lab is a computational structural biology and molecular simulation platform: run molecular dynamics of proteins and protein-ligand complexes online with OpenMM or GROMACS, with automatic publication-quality analysis.">
+<meta name="theme-color" content="#10243A">
+<meta property="og:site_name" content="MD Lab"><meta property="og:type" content="website">
+<meta property="og:title" content="MD Lab · From Molecular Simulation to Scientific Discovery.">
+<meta property="og:description" content="Run. Analyze. Visualize. Discover. Molecular dynamics with OpenMM and GROMACS, with automatic analysis.">
+<meta property="og:image" content="{{ public_url }}/static/og-image.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+<script>try{if(localStorage.getItem('mdlab-theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+</head>
+<body class="{% if is_app %}app {% endif %}{% block bodyclass %}{% endblock %}">
+{% macro dd_item(href, ic, title, desc) -%}
+<a class="dd-item" role="menuitem" href="{{ href }}"><span class="dd-ico">{{ icon(ic, 18) }}</span><span><b>{{ title }}</b><small>{{ desc }}</small></span></a>
+{%- endmacro %}
+<header class="top {% block headerclass %}{% endblock %}"><div class="wrap">
+  <a class="logo" href="/" aria-label="MD Lab home"><img class="logo-l" src="/static/mdlab-logo.webp?v={{ asset_v }}" alt="MD Lab" width="139" height="40"><img class="logo-d" src="/static/mdlab-logo-dark.webp?v={{ asset_v }}" alt="" width="139" height="40"></a>
+  <nav class="main" id="nav" aria-label="Main">
+    <a class="nav-link {{ 'active' if path=='/' }}" href="/">Home</a>
+    <div class="nav-dd {{ 'active' if path in ('/samples', '/submit') }}">
+      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Platform {{ icon('chev', 15) }}</button>
+      <div class="dd-menu" role="menu">
+        {{ dd_item('/help#md-basics', 'atom', 'Molecular Dynamics', 'Solvated, equilibrated MD with OpenMM or GROMACS') }}
+        {{ dd_item('/help#openmm', 'molecule', 'Protein–Ligand Simulation', 'Docked complexes with OpenFF or GAFF ligands') }}
+        {{ dd_item('/help#learn', 'chart', 'Automated Analysis', '20+ analyses and a PDF report for every run') }}
+        {{ dd_item('/samples', 'image', 'Sample Results', 'Every figure from a real sample simulation') }}
+      </div>
+    </div>
+    <div class="nav-dd">
+      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Solutions {{ icon('chev', 15) }}</button>
+      <div class="dd-menu" role="menu">
+        {{ dd_item('/#for-students', 'grad', 'For Students', 'Free monthly simulation time and a built-in guide') }}
+        {{ dd_item('/#for-researchers', 'flask', 'For Researchers', 'Longer runs and journal-ready figures and data') }}
+        {{ dd_item('/#for-labs', 'molecule', 'For Research Laboratories', 'One standard, documented protocol for the group') }}
+        {{ dd_item('/institutions', 'building', 'For Universities', 'Group access, bulk credits and training') }}
+      </div>
+    </div>
+    <div class="nav-dd {{ 'active' if path in ('/help', '/publications', '/support', '/status', '/security') }}">
+      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Resources {{ icon('chev', 15) }}</button>
+      <div class="dd-menu" role="menu">
+        {{ dd_item('/help', 'book', 'Documentation', 'The full guide: engines, workflows and results') }}
+        {{ dd_item('/help#quick-start', 'workflow', 'Tutorials', 'Step by step from a PDB file to figures') }}
+        {{ dd_item('/publications', 'file', 'Research Publications', 'Work done with MD Lab and how to cite it') }}
+        {{ dd_item('/support', 'help', 'Help Centre', 'FAQ, troubleshooting and support requests') }}
+        {{ dd_item('/status', 'activity', 'System Status', 'Live check of the queue and engines') }}
+      </div>
+    </div>
+    <a class="nav-link {{ 'active' if path=='/pricing' }}" href="/pricing">Pricing</a>
+    <a class="nav-link {{ 'active' if path=='/about' }}" href="/about">About</a>
+    {% if user %}<div class="nav-acct">
+      <a class="nav-link {{ 'active' if path=='/dashboard' }}" href="/dashboard">Dashboard</a>
+      <a class="nav-link {{ 'active' if path=='/submit' }}" href="/submit">New simulation</a>
+      <a class="nav-link {{ 'active' if path.startswith('/jobs') }}" href="/jobs">My jobs</a>
+      <a class="nav-link {{ 'active' if path=='/billing' }}" href="/billing">Billing</a>
+      {% if user.is_admin %}<a class="nav-link {{ 'active' if path=='/admin' }}" href="/admin">Admin</a>{% endif %}
+    </div>{% else %}<div class="nav-acct">
+      <a class="btn ghost block" href="/login">Log In</a><a class="btn primary block" href="/signup">Start Free</a>
+    </div>{% endif %}
+  </nav>
+  <div class="right">
+    <button class="theme-toggle" type="button" aria-label="Switch between light and dark mode" title="Light or dark mode"
+      onclick="var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('mdlab-theme',n)}catch(e){}">
+      <span class="tt-sun">{{ icon('sun', 16) }}</span><span class="tt-moon">{{ icon('moon', 16) }}</span></button>
+    {% if user %}
+      {% if user.credit_ns %}<a class="credit-pill hide-m" href="/billing">{{ user.credit_ns|round(1) }} ns credit</a>{% endif %}
+      <div class="nav-dd acct-dd">
+        <button class="acct-btn dd-btn" type="button" aria-expanded="false" aria-haspopup="true" title="{{ user.email }}">
+          <span class="avatar">{{ icon('user', 16) }}</span><span class="acct-name">{{ (user.name or user.email)|truncate(18, True, '…') }}</span>{{ icon('chev', 14) }}</button>
+        <div class="dd-menu right-al" role="menu">
+          {{ dd_item('/dashboard', 'activity', 'Dashboard', 'Overview of your work') }}
+          {{ dd_item('/submit', 'upload', 'New simulation', 'Upload a structure and submit') }}
+          {{ dd_item('/projects', 'nodes', 'My projects', 'Runs grouped by research question') }}
+          {{ dd_item('/jobs', 'jobs', 'My simulations', 'Progress, results and downloads') }}
+          {{ dd_item('/billing', 'card', 'Billing', 'Credit balance and access packs') }}
+          {{ dd_item('/account', 'user', 'Profile and settings', 'Name, institution and password') }}
+          {% if user.is_admin %}{{ dd_item('/admin', 'shield', 'Admin', 'Users, payments and settings') }}{% endif %}
+          <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="dd-item dd-logout" role="menuitem"><span class="dd-ico">{{ icon('logout', 18) }}</span><span><b>Log out</b></span></button></form>
+        </div>
+      </div>
+      <a class="btn primary small hide-s" href="/submit">{{ icon('bolt', 15) }} New simulation</a>
+    {% else %}
+      <a class="btn ghost small m-login" href="/login">Log In</a>
+      <a class="btn primary small m-start" href="/signup">Start Free <span class="hide-s">{{ icon('arrow', 15) }}</span></a>
+    {% endif %}
+    <button class="menu-btn" type="button" aria-label="Open menu" aria-controls="nav" aria-expanded="false">{{ icon('menu', 22) }}</button>
+  </div>
+</div></header>
+{% if settings.announcement %}<div class="wrap"><div class="note">{{ settings.announcement }}</div></div>{% endif %}
+{% block full %}<main class="wrap">{% block body %}{% endblock %}</main>{% endblock %}
+<footer><div class="wrap">
+  <div class="cols cols7">
+    <div class="brand-col"><a href="/" class="f-logo" aria-label="MD Lab home"><img class="logo-l" src="/static/mdlab-logo-lg.webp?v={{ asset_v }}" alt="MD Lab, Molecular Dynamics Laboratory" width="229" height="66"><img class="logo-d" src="/static/mdlab-logo-lg-dark.webp?v={{ asset_v }}" alt="" width="229" height="66"></a>
+      <p class="f-tag">From Molecular Simulation to Scientific Discovery.</p>
+      <p>Molecular dynamics online with OpenMM or GROMACS, with the analysis done for you.</p></div>
+    <div><b>Product</b><a href="/submit">Simulate</a><a href="/samples">Sample Results</a><a href="/pricing">Pricing</a><a href="/dashboard">Dashboard</a></div>
+    <div><b>Resources</b><a href="/help">Documentation</a><a href="/help#quick-start">Tutorials</a><a href="/support">Help Centre</a><a href="/status">System Status</a></div>
+    <div><b>Company</b><a href="/about">About MD Lab</a><a href="/about#contact">Contact</a><a href="/publications">Research Publications</a><a href="/institutions">Institutions</a></div>
+    <div><b>Legal</b><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund-policy">Refund Policy</a><a href="/security">Security</a></div>
+    <div class="contact-col"><b>Contact</b>
+      <a href="mailto:{{ contact.email }}"><span class="ci">{{ icon('mail', 15) }}</span>{{ contact.email }}</a>
+      <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener"><span class="ci wa">{{ icon('chat', 15) }}</span><span class="ct"><span class="nw">{{ contact.phone_display }}</span><small>WhatsApp</small></span></a>
+      <a href="/support"><span class="ci">{{ icon('help', 15) }}</span>Help and support</a></div>
+  </div>
+  <div class="legal"><span>© Alomgir Hossain 2026. All rights reserved.</span>
+    <span>Simulations run with OpenMM and GROMACS; structures prepared with PDBFixer, RDKit and OpenFF; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work.</span></div>
+</div></footer>
+<div class="lightbox" id="lb" onclick="this.classList.remove('open')"><img alt=""><div class="cap"></div></div>
+<script>
+// navigation: dropdowns (hover on desktop, click and keyboard everywhere) and the mobile menu
+(function(){
+ var nav=document.getElementById('nav'), mb=document.querySelector('.menu-btn'), mq=window.matchMedia('(max-width: 1020px)');
+ function closeAll(except){document.querySelectorAll('.nav-dd.open').forEach(function(d){if(d!==except){d.classList.remove('open');var b=d.querySelector('.dd-btn');if(b)b.setAttribute('aria-expanded','false');}});}
+ document.querySelectorAll('.nav-dd').forEach(function(dd){
+  var btn=dd.querySelector('.dd-btn'), t=null, hov=0;
+  btn.addEventListener('click',function(e){e.stopPropagation();var o=!dd.classList.contains('open')||(!mq.matches&&Date.now()-hov<700);closeAll(dd);dd.classList.toggle('open',o);btn.setAttribute('aria-expanded',o?'true':'false');});
+  dd.addEventListener('mouseenter',function(){if(mq.matches)return;clearTimeout(t);if(!dd.classList.contains('open'))hov=Date.now();closeAll(dd);dd.classList.add('open');btn.setAttribute('aria-expanded','true');});
+  dd.addEventListener('mouseleave',function(){if(mq.matches)return;t=setTimeout(function(){dd.classList.remove('open');btn.setAttribute('aria-expanded','false');},140);});
+  dd.addEventListener('keydown',function(e){var its=[].slice.call(dd.querySelectorAll('.dd-item')),i=its.indexOf(document.activeElement);
+   if(e.key==='ArrowDown'){e.preventDefault();if(!dd.classList.contains('open'))btn.click();(its[i+1]||its[0]).focus();}
+   else if(e.key==='ArrowUp'){e.preventDefault();(its[i-1]||its[its.length-1]).focus();}
+   else if(e.key==='Escape'){dd.classList.remove('open');btn.setAttribute('aria-expanded','false');btn.focus();}});
+ });
+ document.addEventListener('click',function(e){if(!e.target.closest('.nav-dd'))closeAll(null);});
+ if(mb){mb.addEventListener('click',function(){var o=nav.classList.toggle('open');mb.setAttribute('aria-expanded',o?'true':'false');document.body.classList.toggle('nav-open',o);});}
+ nav.addEventListener('click',function(e){var a=e.target.closest('a');if(a&&nav.classList.contains('open')){nav.classList.remove('open');document.body.classList.remove('nav-open');if(mb)mb.setAttribute('aria-expanded','false');}});
+ var h=document.querySelector('header.top');function hh(){document.documentElement.style.setProperty('--hh',Math.round(h.getBoundingClientRect().bottom+6)+'px');}
+ function sc(){h.classList.toggle('scrolled',window.scrollY>8);hh();}sc();window.addEventListener('scroll',sc,{passive:true});window.addEventListener('resize',hh);
+ nav.addEventListener('scroll',function(){closeAll(null);},{passive:true});
+})();
+</script>
+<script>
+// reveal-on-scroll
+(function(){const els=document.querySelectorAll('.reveal');if(!('IntersectionObserver' in window)){els.forEach(e=>e.classList.add('in'));return;}
+ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}}),{threshold:.12});
+ els.forEach(e=>io.observe(e));})();
+// count-up numbers
+document.querySelectorAll('[data-count]').forEach(el=>{const end=parseFloat(el.dataset.count),suf=el.dataset.suffix||'';let t0=null;
+ const step=ts=>{t0=t0||ts;const p=Math.min((ts-t0)/1200,1),v=end*(1-Math.pow(1-p,3));el.textContent=(end%1?v.toFixed(1):Math.round(v))+suf;if(p<1)requestAnimationFrame(step);};
+ const io=new IntersectionObserver(es=>{if(es[0].isIntersecting){requestAnimationFrame(step);io.disconnect();}});io.observe(el);});
+// lightbox for figures
+document.querySelectorAll('[data-zoom]').forEach(f=>f.addEventListener('click',e=>{if(e.target.closest('a'))return;
+ const lb=document.getElementById('lb');lb.querySelector('img').src=f.dataset.zoom;lb.querySelector('.cap').textContent=f.dataset.title||'';lb.classList.add('open');}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('lb').classList.remove('open');});
+</script>
+<script src="/static/motion.js?v={{ asset_v }}" defer></script>
+{% block scripts %}{% endblock %}
+</body></html>

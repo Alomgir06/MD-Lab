@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_downloads.html" import fig_links, all_bar, structures_card %}{% block title %}Sample results{% endblock %}
+{% block full %}
+<section class="page-hero samples-hero">
+  <canvas class="mol-canvas" data-mol aria-hidden="true"></canvas>
+  <div class="wrap">
+    <span class="eyebrow"><span class="pulse"></span> Sample results</span>
+    <h1>Every analysis MD Lab <span class="grad-text">makes for you.</span></h1>
+    <p class="lead">Made automatically from a {{ (summary.length_ns or 1)|round(1) }} ns OpenMM run of the villin headpiece (PDB 1VII). Your runs get the same set. Click a figure to enlarge it.</p>
+  </div>
+</section>
+<main class="wrap">
+<div class="section">
+  {% if summary %}
+  <div class="grid4" style="margin:24px 0">
+    <div class="card kpi"><div class="v">{{ summary.rmsd_mean_A|round(2) }} Å</div><div class="l">mean backbone RMSD</div></div>
+    <div class="card kpi"><div class="v">{{ summary.rg_mean_A|round(2) }} Å</div><div class="l">mean radius of gyration</div></div>
+    <div class="card kpi"><div class="v">{{ summary.helix_pct|round(0)|int }}%</div><div class="l">helix content</div></div>
+    <div class="card kpi"><div class="v">{{ summary.temperature_mean_K|round(1) }} K</div><div class="l">mean temperature (target 300 K)</div></div>
+  </div>
+  {% endif %}
+  {{ all_bar('/samples', image_formats, data_formats) }}
+  <a class="learn-strip reveal" href="/help#learn"><span class="ls-ico">{{ icon('book', 24) }}</span><span><b>Not sure what a plot means?</b>
+    Each figure has a <i>Learn</i> link that explains it.</span><span class="arr">Open the guide →</span></a>
+  <div class="tabs" id="gtabs"><button class="on" data-g="all">All ({{ figures|length }})</button>
+    {% for g in groups %}<button data-g="{{ g }}">{{ g }}</button>{% endfor %}
+    <button data-g="Ligand">Protein-ligand (complexes)</button></div>
+  {% for g in groups %}
+  <div class="ggroup" data-group="{{ g }}">
+    <div class="group-title"><b>{{ g }}</b></div>
+    <div class="gallery">
+    {% for f in figures if f.group == g %}
+      <figure class="reveal" data-zoom="/media/samples/{{ f.file }}" data-title="{{ f.title }}">
+        <img src="/media/samples/{{ f.file }}" alt="{{ f.title }}" loading="lazy">
+        <figcaption><b>{{ f.title }}</b><span>{{ f.caption }}</span>{{ fig_links(f, '/samples') }}</figcaption></figure>
+    {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <div class="ggroup" data-group="Ligand">
+    <div class="group-title"><b>Protein-ligand complexes also get</b></div>
+    <div class="grid3">
+      <div class="card feature"><div class="ico">📍</div><h4>Ligand RMSD in the pocket</h4><p>Ligand heavy-atom RMSD after fitting on the protein, to show whether the pose stays bound.</p><a class="learn-link" href="/help#learn-ligand-rmsd" target="_blank" rel="noopener"><span class="lb">i</span>Learn more <span class="arr">→</span></a></div>
+      <div class="card feature"><div class="ico">↔</div><h4>Protein-ligand distance</h4><p>Closest distance between the ligand and the protein over time.</p><a class="learn-link" href="/help#learn-ligand-distance" target="_blank" rel="noopener"><span class="lb">i</span>Learn more <span class="arr">→</span></a></div>
+      <div class="card feature"><div class="ico">🔗</div><h4>Contact fingerprint</h4><p>Which residues touch the ligand (within 4 Å) and for what fraction of the simulation.</p><a class="learn-link" href="/help#learn-ligand-contacts" target="_blank" rel="noopener"><span class="lb">i</span>Learn more <span class="arr">→</span></a></div>
+      <div class="card feature"><div class="ico">⚡</div><h4>Protein-ligand H-bonds</h4><p>Hydrogen bonds over time with an occupancy table for each donor-acceptor pair.</p><a class="learn-link" href="/help#learn-ligand-hbonds" target="_blank" rel="noopener"><span class="lb">i</span>Learn more <span class="arr">→</span></a></div>
+      <div class="card feature"><div class="ico">💧</div><h4>Buried surface</h4><p>Ligand SASA in the complex, showing how buried the ligand stays.</p><a class="learn-link" href="/help#learn-ligand-sasa" target="_blank" rel="noopener"><span class="lb">i</span>Learn more <span class="arr">→</span></a></div>
+      <div class="card feature"><div class="ico">Δ</div><h4>MM-GBSA binding energy</h4><p>ΔG<sub>bind</sub> estimate per frame (GBn2 implicit solvent) with its mean and spread.</p><a class="learn-link" href="/help#learn-mmgbsa" target="_blank" rel="noopener"><span class="lb">i</span>Learn more <span class="arr">→</span></a></div>
+    </div>
+  </div>
+  {{ structures_card(structures, '/media/samples') }}
+  <div class="cta-band reveal" style="margin-top:50px"><div><h2>Get this for your own protein</h2><div>Your first {{ settings.free_job_max_ns }} ns are free.</div></div>
+    <a class="btn big" href="{{ '/submit' if user else '/signup' }}">Start a simulation</a></div>
+</div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('#gtabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#gtabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+ const g=b.dataset.g;document.querySelectorAll('.ggroup').forEach(s=>s.style.display=(g==='all'||s.dataset.group===g)?'':'none');});
+</script>
+{% endblock %}

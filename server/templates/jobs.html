@@ -1,0 +1,24 @@
+{% extends "_app.html" %}{% block title %}My jobs{% endblock %}
+{% block app %}
+<div class="section">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2>My simulations</h2><a class="btn primary" href="/submit">New simulation</a></div>
+<div class="grid3" style="margin:14px 0 20px">
+  <div class="card kpi"><div class="v">{{ quota.free_left_ns|round(1) }} ns</div><div class="l">free time left this month</div></div>
+  <div class="card kpi"><div class="v">{{ quota.credit_ns|round(1) }} ns</div><div class="l">paid balance · <a href="/billing">buy time</a></div></div>
+  <div class="card kpi"><div class="v">{{ quota.active }} / {{ quota.max_active }}</div><div class="l">runs waiting or running</div></div>
+</div>
+<div class="card table-card">
+{% if jobs %}
+<table><tr><th>Name</th><th>System</th><th>Engine</th><th>Length</th><th>Tier</th><th>Status</th><th>Submitted (UTC)</th></tr>
+{% for j in jobs %}<tr>
+ <td><a href="/jobs/{{ j.id }}"><b>{{ j.name }}</b></a></td>
+ <td>{{ 'Protein-ligand' if j.system_type=='protein_ligand' else 'Protein' }}</td>
+ <td><span class="badge b-engine">{{ 'GROMACS' if j.engine=='gromacs' else 'OpenMM' }}</span></td>
+ <td>{{ j.prod_ns }} ns</td>
+ <td><span class="badge {{ 'b-pro' if j.billing=='paid' else 'b-free' }}">{{ 'Paid' if j.billing=='paid' else 'Free' }}</span></td>
+ <td><span class="badge b-{{ j.status }}">{{ j.status }}</span>{% if j.status=='running' %} <span class="small">{{ j.percent|round(0)|int }}%</span>{% endif %}</td>
+ <td class="small muted">{{ j.created_at[:16].replace('T',' ') }}</td></tr>{% endfor %}
+</table>
+{% else %}<p class="muted" style="padding:14px">No simulations yet. <a href="/submit">Start your first one</a> or <a href="/samples">look at sample results</a>.</p>{% endif %}
+</div></div>
+{% endblock %}

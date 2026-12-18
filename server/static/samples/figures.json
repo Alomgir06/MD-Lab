@@ -1,0 +1,142 @@
+[
+ {
+  "file": "rmsd.png",
+  "title": "Backbone RMSD",
+  "group": "Stability",
+  "caption": "Deviation of the backbone from the starting structure after fitting. A plateau means the protein has settled.",
+  "data": "rmsd.csv"
+ },
+ {
+  "file": "rmsf.png",
+  "title": "C\u03b1 RMSF per residue",
+  "group": "Flexibility",
+  "caption": "How much each residue moves around its average position. Peaks mark flexible loops and termini.",
+  "data": "rmsf.csv"
+ },
+ {
+  "file": "rg.png",
+  "title": "Radius of gyration",
+  "group": "Stability",
+  "caption": "Compactness of the protein. A steady Rg means the fold stays compact.",
+  "data": "rg.csv"
+ },
+ {
+  "file": "sasa.png",
+  "title": "Solvent accessible surface area",
+  "group": "Stability",
+  "caption": "Protein surface exposed to water. Large drops or rises can mean folding, unfolding or burial.",
+  "data": "sasa.csv"
+ },
+ {
+  "file": "hbonds.png",
+  "title": "Intra-protein hydrogen bonds",
+  "group": "Interactions",
+  "caption": "Number of hydrogen bonds inside the protein in each frame.",
+  "data": "hbonds.csv"
+ },
+ {
+  "file": "rmsd2d.png",
+  "title": "Pairwise backbone RMSD",
+  "group": "Conformations",
+  "caption": "RMSD between every pair of frames. Square blocks on the diagonal are long-lived conformations.",
+  "data": "rmsd2d.csv"
+ },
+ {
+  "file": "clusters.png",
+  "title": "Conformational clusters",
+  "group": "Conformations",
+  "caption": "Frames grouped by backbone RMSD. Representative structures of the top 3 clusters are in the downloads.",
+  "data": "clusters.csv"
+ },
+ {
+  "file": "pca_variance.png",
+  "title": "PCA: variance explained",
+  "group": "Conformations",
+  "caption": "Share of the C\u03b1 motion captured by each principal component.",
+  "data": "pca_variance.csv"
+ },
+ {
+  "file": "pca_projection.png",
+  "title": "PCA projection (PC1 vs PC2)",
+  "group": "Conformations",
+  "caption": "Each dot is one frame on the two main motions, coloured by time.",
+  "data": "pca_projection.csv"
+ },
+ {
+  "file": "pc1_contribution.png",
+  "title": "Residue contribution to PC1",
+  "group": "Conformations",
+  "caption": "Which residues drive the dominant collective motion.",
+  "data": "pc1_contribution.csv"
+ },
+ {
+  "file": "fel_pca.png",
+  "title": "Free energy landscape (PC1, PC2)",
+  "group": "Free energy",
+  "caption": "Gibbs free energy from the population of states, \u0394G = \u2212kT ln P at 300 K. Blue basins are the most stable conformations (blank areas were never visited).",
+  "data": "fel_pca.csv"
+ },
+ {
+  "file": "fel_rmsd_rg.png",
+  "title": "Free energy landscape (RMSD, Rg)",
+  "group": "Free energy",
+  "caption": "The same landscape on two intuitive coordinates: distance from the start and compactness.",
+  "data": "fel_rmsd_rg.csv"
+ },
+ {
+  "file": "dccm.png",
+  "title": "Dynamic cross-correlation (DCCM)",
+  "group": "Flexibility",
+  "caption": "Red: residues that move together. Blue: residues that move in opposite directions.",
+  "data": "dccm.csv"
+ },
+ {
+  "file": "dssp.png",
+  "title": "Secondary structure over time (DSSP)",
+  "group": "Structure",
+  "caption": "Helix, strand and coil assignment of every residue in every frame.",
+  "data": "dssp.csv"
+ },
+ {
+  "file": "ss_content.png",
+  "title": "Secondary structure content",
+  "group": "Structure",
+  "caption": "Percentage of residues in helix, strand and coil over time.",
+  "data": "ss_content.csv"
+ },
+ {
+  "file": "contact_map.png",
+  "title": "C\u03b1 contact map (< 8 \u00c5)",
+  "group": "Structure",
+  "caption": "How often each pair of residues is in contact across the trajectory.",
+  "data": "contact_map.csv"
+ },
+ {
+  "file": "energy.png",
+  "title": "System energy",
+  "group": "Simulation quality",
+  "caption": "Potential and total energy of the whole system. They should fluctuate around a flat line.",
+  "data": "energy.csv"
+ },
+ {
+  "file": "temperature.png",
+  "title": "Temperature",
+  "group": "Simulation quality",
+  "caption": "Thermostat check: should stay near the target temperature.",
+  "data": "temperature.csv"
+ },
+ {
+  "file": "density.png",
+  "title": "Density",
+  "group": "Simulation quality",
+  "caption": "Barostat check: water boxes settle near 1.0 g/mL.",
+  "data": "density.csv"
+ },
+ {
+  "file": "volume.png",
+  "title": "Box volume",
+  "group": "Simulation quality",
+  "caption": "Periodic box volume under constant pressure.",
+  "data": "volume.csv"
+ }
+]

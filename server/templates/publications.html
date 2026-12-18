@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Research publications{% endblock %}
+{% block full %}
+<section class="page-hero slim-hero"><div class="wrap">
+  <span class="eyebrow">Research publications</span>
+  <h1>Research done with MD Lab</h1>
+  <p class="lead">We list a paper here only after we have checked it used MD Lab.</p>
+</div></section>
+<main class="wrap"><div class="section narrow">
+
+  <div class="card soon-card">
+    <span class="soon-ico">{{ icon('file', 24) }}</span>
+    <div><h2>No verified publications yet</h2>
+      <p class="muted">MD Lab is new. When a paper that used it is published, it will appear here with its full reference.</p></div>
+  </div>
+
+  <h2 class="sec-h">Case study: the sample simulation</h2>
+  <div class="card case">
+    <div class="case-txt">
+      <p>Villin headpiece (PDB 1VII, {{ summary.residues or 36 }} residues), {{ (summary.length_ns or 1)|round(1) }} ns with OpenMM, AMBER ff14SB and TIP3P water at 300 K. Every figure and file was made automatically.</p>
+      <a class="btn ghost small" href="/samples">See all results {{ icon('arrow', 14) }}</a>
+    </div>
+    {% if summary %}<div class="case-kpis">
+      <div><b>{{ summary.rmsd_mean_A|round(2) }} Å</b><span>mean RMSD</span></div>
+      <div><b>{{ summary.rg_mean_A|round(2) }} Å</b><span>mean Rg</span></div>
+      <div><b>{{ summary.helix_pct|round(0)|int }}%</b><span>helix</span></div>
+      <div><b>{{ summary.figures or 20 }}</b><span>figures</span></div>
+    </div>{% endif %}
+  </div>
+
+  <div class="grid2 pub-two">
+    <div class="card"><h3>{{ icon('quote', 18) }} How to cite</h3>
+      <p class="muted">Describe the protocol in your methods and cite the tools: OpenMM or GROMACS, MDTraj and DSSP.</p>
+      <a href="/help#cite">Full references →</a></div>
+    <div class="card"><h3>{{ icon('mail', 18) }} Published with MD Lab?</h3>
+      <p class="muted">Send us the DOI. We will check it and add it here.</p>
+      <a href="/support#request">Tell us about your paper →</a></div>
+  </div>
+</div></main>
+{% endblock %}

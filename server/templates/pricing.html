@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Pricing{% endblock %}
+{% block body %}
+<div class="section">
+  <div class="center"><div class="kicker">Pricing</div><h2>Simple pricing for students, researchers and institutions</h2>
+    <p class="sub">{{ settings.free_monthly_ns }} ns free every month. Buy a pack for longer runs, or ask about a group plan.</p></div>
+  {% include "_plans.html" %}
+  <p class="center muted small" style="margin-top:22px">Pay with</p>
+  <div class="pay-logos"><span>Visa</span><span>Mastercard</span><span>bKash</span><span>Nagad</span><span>Rocket</span><span>and more</span></div>{% if not pay_cfg.open %}<p class="small muted" style="text-align:center">Paid packs open soon. The free monthly time is available now.</p>{% endif %}
+  <p class="center small muted">Online payments are processed by a licensed Bangladeshi payment gateway. MD Lab never sees or stores your card number.</p>
+
+  <h3 class="center" style="margin-top:60px">How paid time is used</h3>
+  <div class="grid3">
+    <div class="card"><h4 style="margin-top:0">Example 1</h4><p class="muted">A 20 ns run when you still have free time this month uses <b>free time</b>. Your paid balance is not touched.</p></div>
+    <div class="card"><h4 style="margin-top:0">Example 2</h4><p class="muted">A 100 ns run uses <b>100 ns</b> from your paid balance, which is exactly one pack.</p></div>
+    <div class="card"><h4 style="margin-top:0">Example 3</h4><p class="muted">If a paid run fails, all of its time comes back. If you cancel it halfway, the unused half comes back.</p></div>
+  </div>
+
+  <h3 class="center" id="faq" style="margin-top:60px">Questions</h3>
+  <div class="faq" style="max-width:800px;margin:0 auto">
+    <details><summary>How long does a simulation take?</summary><p>It depends on the size of your system and on how busy the queue is. A typical 30,000-atom protein runs several hundred ns per day on a modern GPU, so 25 ns usually finishes in an hour or two once it starts. Your job page shows the live speed.</p></details>
+    <details><summary>Can I run a protein-ligand complex for free?</summary><p>Yes. The free tier includes protein-ligand complexes with OpenMM. Upload the docked pose as an SDF file with hydrogens.</p></details>
+    <details><summary>What do I get at the end?</summary><p>The trajectory (solute only), topology, final structures, 20+ figures as PNG, JPG, TIFF (300 dpi), PDF, SVG or EPS, their data as CSV, TSV, Excel or XVG, average and representative structures as PDB, and a PDF report. GROMACS runs also include the .tpr, .top, .mdp and log files.</p></details>
+    <details><summary>Is my data private?</summary><p>Your structures and results are visible only to you and the site administrator. See the <a href="/privacy">privacy policy</a>.</p></details>
+    <details><summary>Can my lab or department buy time together?</summary><p>Yes. Send us a request on the <a href="/institutions">institutions page</a> and we will set it up with you.</p></details>
+  </div>
+</div>
+{% endblock %}

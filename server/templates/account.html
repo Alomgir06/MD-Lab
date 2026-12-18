@@ -1,0 +1,33 @@
+{% extends "_app.html" %}{% from "_icons.html" import icon %}{% block title %}Profile and settings{% endblock %}
+{% block app %}
+<div class="app-head"><div><h1 class="app-title">Profile and settings</h1><p class="muted">Signed in as {{ user.email }}.</p></div></div>
+{% if saved == 'profile' %}<div class="ok">Your profile is saved.</div>{% elif saved == 'password' %}<div class="ok">Your password is changed.</div>{% endif %}
+<div class="grid2">
+  <section class="card dash-card">
+    <div class="dc-head"><h2>Profile</h2></div>
+    <form method="post" action="/account" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Name</label><input type="text" name="name" maxlength="80" value="{{ user.name or '' }}">
+      <label>Institution</label><input type="text" name="institution" maxlength="120" value="{{ user.institution or '' }}">
+      <label>Email</label><input type="email" value="{{ user.email }}" disabled>
+      <div class="hint">To change your email, <a href="/support#request">contact support</a>.</div>
+      <div><button class="btn primary">Save profile</button></div>
+    </form>
+  </section>
+  <section class="card dash-card">
+    <div class="dc-head"><h2>Password</h2></div>
+    {% if pw_error %}<div class="err">{{ pw_error }}</div>{% endif %}
+    <form method="post" action="/account/password" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Current password</label><input type="password" name="current" autocomplete="current-password" required>
+      <label>New password</label><input type="password" name="new" minlength="8" autocomplete="new-password" required>
+      <label>New password again</label><input type="password" name="confirm" minlength="8" autocomplete="new-password" required>
+      <div><button class="btn primary">Change password</button></div>
+    </form>
+  </section>
+</div>
+<section class="card dash-card" style="margin-top:18px">
+  <div class="dc-head"><h2>Your data</h2></div>
+  <p class="muted" style="margin:0">Member since {{ (user.created_at or '')[:10] }}. {% if settings.result_retention_days|string == '0' %}Result files are kept until you ask us to delete them.{% else %}Result files are kept for {{ settings.result_retention_days }} days after a run finishes, so download what you need.{% endif %} To delete your account and files, <a href="/support#request">send a support request</a>.</p>
+</section>
+{% endblock %}

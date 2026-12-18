@@ -1,0 +1,31 @@
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data (jobs, SQLite database, uploads)
+data/
+*.sqlite3
+*.db
+mdlab-data/
+
+# Build outputs
+*.zip
+deploy-assets/
+.vercel/
+.modal/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

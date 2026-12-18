@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}{{ {'terms':'Terms of service','privacy':'Privacy policy','refund':'Refund policy'}[page] }}{% endblock %}
+{% block body %}
+<div class="section" style="max-width:820px">
+<div class="note"><b>Draft for the site owner to review.</b> This text is a starting point and is not legal advice. Please check it, add your business name, address and contact details, and have it reviewed before taking payments.</div>
+{% if page == 'terms' %}
+<h2>Terms of service</h2>
+<p>By creating an account on MD Lab you agree to these terms.</p>
+<h3>The service</h3><p>MD Lab runs molecular dynamics simulations of the structures you upload and produces analysis files. Results are computed with open-source software (OpenMM, GROMACS, MDTraj and others) using standard protocols. You are responsible for checking that a protocol suits your scientific question and for how you use the results.</p>
+<h3>Accounts and fair use</h3><p>One account per person. Do not share accounts, upload material you have no right to use, try to disrupt the service, or use it to run anything other than the simulations offered. We may limit, suspend or close accounts that break these rules.</p>
+<h3>Free and paid time</h3><p>Free time, paid packs, limits and prices are shown on the <a href="/pricing">pricing page</a> and may change; changes do not affect time you have already bought. Paid time does not expire while the service operates.</p>
+<h3>Availability</h3><p>We aim to run every job promptly but cannot guarantee a completion time. Jobs may wait in a queue when demand is high.</p>
+<h3>Liability</h3><p>The service is provided as is. To the extent the law allows, MD Lab is not liable for indirect losses arising from use of the service or its results.</p>
+<h3>Contact</h3><p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+<p class="small muted">[Add postal address here.]</p>
+{% elif page == 'privacy' %}
+<h2>Privacy policy</h2>
+<h3>What we collect</h3><p>Your name, email, institution, the structures you upload, your simulation settings and results, and payment records (amount, method, transaction reference). Card numbers and mobile banking PINs are handled by the payment gateway and never reach MD Lab.</p>
+<h3>Visit statistics</h3><p>We count page views with a daily, anonymous visitor code derived from your browser. We do not use advertising or third-party tracking cookies. One cookie keeps you signed in.</p>
+<h3 id="security">Who can see your data</h3><p>Only you and the site administrator. We do not sell or share your data. Simulations run on computers operated by or for MD Lab.</p>
+<h3>Keeping and deleting data</h3><p>Results are kept so you can download them. You can ask us to delete your account and files at any time.</p>
+<h3>Contact</h3><p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+{% else %}
+<h2>Refund policy</h2>
+<h3>Automatic time refunds</h3><p>If a paid simulation fails for any reason, its full length is returned to your balance automatically. If you cancel a paid simulation, the unused part is returned.</p>
+<h3>Money refunds</h3><p>Unused paid time can be refunded to the original payment method within [14] days of purchase. Contact us (details below) with your payment reference. Refunds are processed through the payment gateway and can take [7–10] working days to reach you.</p>
+<h3>Wrong or duplicate payments</h3><p>If you were charged twice or paid the wrong amount, contact us with the transaction ID and we will correct it.</p>
+<h3>Contact</h3><p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+{% endif %}
+</div>
+{% endblock %}

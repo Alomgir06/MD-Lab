@@ -1,0 +1,560 @@
+{# Learn entries for every analysis figure. Each id must match LEARN in app.py ("learn-" + anchor). #}
+{% macro head(anchor, group, gcls, title) -%}
+<header class="lhead"><span class="lgroup {{ gcls }}">{{ group }}</span><h3>{{ title }}</h3>
+<a class="ltop" href="#learn" title="Back to the list of analyses">All analyses ↑</a></header>
+{%- endmacro %}
+
+<div class="learn-list">
+
+<article class="learn-card" id="learn-rmsd">
+{{ head("rmsd", "Stability", "g1", "RMSD: root-mean-square deviation") }}
+<h5>What it is</h5>
+<p>RMSD measures how far the protein's structure has moved away from a reference structure, as one number per frame.
+It is the most common first check of a simulation: has the protein settled, and how much does it change?</p>
+<h5>How MD Lab calculates it</h5>
+<p>The reference is the first frame of production (after equilibration). Every frame is first superposed on it using the
+backbone atoms (N, Cα, C, O), which removes overall rotation and translation. Then, for the N backbone atoms:</p>
+<div class="formula">RMSD(t) = √[ (1/N) Σ<sub>i</sub> |r<sub>i</sub>(t) − r<sub>i</sub><sup>ref</sup>|² ]</div>
+<p>The result is in ångström (Å). The plot shows the raw values as a faint line and a running average as a bold line.</p>
+<h5>How to read it</h5>
+<ul>
+<li>A rise in the first nanoseconds followed by a <b>plateau</b> means the protein relaxed and then stayed in a stable state.</li>
+<li>For a well-folded globular protein, plateaus around 1–3 Å are typical. Larger values often come from flexible loops or termini.</li>
+<li>A <b>step</b> to a new plateau suggests a change between two conformations; a steady climb means the run has not settled yet.</li>
+<li>When you compare systems (for example wild type and mutant), compare the plateau levels and their fluctuations.</li>
+</ul>
+<h5>Watch out</h5>
+<p>RMSD is one global number: a moving tail can hide a stable core. Check the RMSF plot to see which residues move.
+Analyse only the part of the run after the plateau, and use replicas before drawing firm conclusions.</p>
+</article>
+
+<article class="learn-card" id="learn-rmsf">
+{{ head("rmsf", "Flexibility", "g2", "RMSF: root-mean-square fluctuation") }}
+<h5>What it is</h5>
+<p>RMSF shows how much each residue moves during the simulation. Where RMSD gives one number per frame, RMSF gives one
+number per residue, averaged over time. It is the standard way to find the flexible and rigid parts of a protein.</p>
+<h5>How MD Lab calculates it</h5>
+<p>All frames are superposed on the backbone of the first frame. For every Cα atom, MD Lab computes its average position
+over the trajectory and the root-mean-square distance from that average:</p>
+<div class="formula">RMSF<sub>i</sub> = √[ (1/T) Σ<sub>t</sub> |r<sub>i</sub>(t) − ⟨r<sub>i</sub>⟩|² ]</div>
+<p>Values are in ångström and plotted against residue number (the numbering of your input file).</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Peaks</b> are flexible regions: usually loops, termini and exposed turns.</li>
+<li><b>Low, flat stretches</b> are rigid: helices and strands in the protein core, often below 1 Å.</li>
+<li>In a protein-ligand complex, lower RMSF of pocket residues compared with the apo protein suggests the ligand stabilizes the pocket.</li>
+<li>Mutations that change flexibility near an active site show up here as raised or lowered peaks.</li>
+</ul>
+<h5>Watch out</h5>
+<p>The two ends of the chain almost always show high RMSF; this is normal and rarely meaningful. RMSF depends on run
+length, because longer runs sample more motion, so compare systems with the same length. RMSF can be compared with
+crystallographic B-factors (B = 8π²/3 · RMSF²), which is a useful sanity check.</p>
+</article>
+
+<article class="learn-card" id="learn-rg">
+{{ head("rg", "Stability", "g1", "Rg: radius of gyration") }}
+<h5>What it is</h5>
+<p>The radius of gyration describes how compact the protein is. A small Rg means the atoms are packed tightly around
+the centre; a larger Rg means the structure is more spread out or partly unfolded.</p>
+<h5>How MD Lab calculates it</h5>
+<p>For every frame, MD Lab takes all protein atoms, finds their centre and computes the root-mean-square distance of the
+atoms from that centre, with every atom weighted equally:</p>
+<div class="formula">Rg = √[ (1/N) Σ<sub>i</sub> |r<sub>i</sub> − r<sub>centre</sub>|² ]</div>
+<p>Values are in ångström, plotted over time with a running average. (Mass-weighted Rg, as used by <code>gmx gyrate</code>,
+gives very similar values for proteins.)</p>
+<h5>How to read it</h5>
+<ul>
+<li>A <b>steady</b> Rg with small fluctuations means the fold stays compact and stable.</li>
+<li>A <b>rising</b> Rg suggests loosening or unfolding; a <b>falling</b> Rg suggests the structure is collapsing or closing.</li>
+<li>For multi-domain proteins, changes in Rg often reflect domains opening or closing relative to each other.</li>
+<li>Rg grows with protein size (roughly with the cube root of the number of residues), so compare Rg only between
+  similar proteins, such as wild type and mutants or apo and ligand-bound forms.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Rg is sensitive to long flexible tails: a terminus swinging outwards can raise Rg while the core stays unchanged.
+Read it together with RMSD and SASA. The free energy landscape on RMSD and Rg combines the two.</p>
+</article>
+
+<article class="learn-card" id="learn-sasa">
+{{ head("sasa", "Stability", "g1", "SASA: solvent accessible surface area") }}
+<h5>What it is</h5>
+<p>SASA is the area of the protein surface that water molecules can touch. It tells you how much of the protein is
+exposed to the solvent and how that changes over time.</p>
+<h5>How MD Lab calculates it</h5>
+<p>MD Lab uses the Shrake–Rupley method. Each atom is represented by a sphere of its van der Waals radius plus the radius
+of a water probe (1.4 Å). Many test points are placed on every sphere, and the points that are not buried inside a
+neighbouring sphere are counted; their fraction times the sphere area is the atom's exposed area. Atom areas are summed
+for each residue and then for the whole protein, giving one value in Å² per frame. To keep it fast, up to 250 evenly
+spaced frames are used.</p>
+<h5>How to read it</h5>
+<ul>
+<li>A <b>stable</b> SASA means the overall shape and packing are preserved.</li>
+<li>A <b>rise</b> means more surface becomes exposed, for example when loops open or the protein starts to unfold and
+  buries less of its hydrophobic core.</li>
+<li>A <b>drop</b> means surface is being buried: compaction, domain closure or, in complexes, a pocket closing around a ligand.</li>
+<li>Comparing mutants: a mutation that destabilizes the fold often shows a higher and more fluctuating SASA.</li>
+</ul>
+<h5>Watch out</h5>
+<p>SASA scales with protein size, so compare it only between related systems. Changes of a few percent are normal
+thermal noise. The value depends on the probe radius and atomic radii, so other programs (such as <code>gmx sasa</code>)
+can give slightly different absolute numbers; trends are what matter.</p>
+</article>
+
+<article class="learn-card" id="learn-hbonds">
+{{ head("hbonds", "Stability", "g1", "Hydrogen bonds inside the protein") }}
+<h5>What it is</h5>
+<p>Hydrogen bonds hold helices, sheets and turns together and pin loops in place. Counting them over time is a simple
+way to see whether the protein keeps its internal network of interactions.</p>
+<h5>How MD Lab calculates it</h5>
+<p>MD Lab uses the Wernet–Nilsson criterion (as implemented in MDTraj). A hydrogen bond is counted between a donor D, its
+hydrogen H and an acceptor A (nitrogen or oxygen) when the donor-acceptor distance is short enough for the angle
+between them. The allowed distance shrinks as the bond bends:</p>
+<div class="formula">r<sub>DA</sub> &lt; 3.3 Å − 0.00044 · δ<sub>HDA</sub>²  (δ in degrees)</div>
+<p>The criterion is applied to every frame, and the number of hydrogen bonds within the protein (water excluded) is plotted
+over time with a running average.</p>
+<h5>How to read it</h5>
+<ul>
+<li>A <b>stable count</b> means the secondary and tertiary structure is maintained.</li>
+<li>A <b>gradual loss</b> suggests unfolding or loosening; check DSSP to see which helices or strands are affected.</li>
+<li>Comparing systems: a mutant or a ligand-bound form with consistently more hydrogen bonds is usually more rigid in that region.</li>
+<li>The count fluctuates by several bonds from frame to frame; that is normal, so compare averages rather than single frames.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Different programs use different hydrogen-bond definitions. <code>gmx hbond</code>, for example, uses a fixed 3.5 Å
+distance and a 30° angle, so its counts can differ. Use one method consistently and report which one you used.
+The count says nothing about which bonds form; for that, look at specific residues.</p>
+</article>
+
+<article class="learn-card" id="learn-rmsd2d">
+{{ head("rmsd2d", "Conformations", "g3", "2D RMSD: pairwise RMSD matrix") }}
+<h5>What it is</h5>
+<p>The ordinary RMSD plot compares every frame with the first frame only. The 2D RMSD map compares <b>every frame with
+every other frame</b>, so you can see when the protein revisits a shape and how many distinct shapes it adopts.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Up to 300 evenly spaced frames are taken. For each pair of frames i and j, the backbone of frame j is superposed on
+frame i and the backbone RMSD is computed. The result is a symmetric matrix with zeros on the diagonal, drawn as a
+coloured map with time on both axes (dark = similar, bright = different, in Å). The matrix is also used for clustering.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Dark square blocks along the diagonal</b> are long-lived conformations: a period in which all frames look alike.</li>
+<li><b>Bright boundaries</b> between blocks mark transitions from one conformation to another.</li>
+<li><b>Dark off-diagonal patches</b> show that the protein returned to a shape it had earlier.</li>
+<li>A map that becomes uniformly dark after an initial bright band means the protein relaxed early and then stayed in one state.</li>
+<li>A map with no clear blocks, getting steadily brighter away from the diagonal, means slow drift: the run may be too short to sample stable states.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Because frames are subsampled, very short-lived events may be missed. The colour scale is set by each run's own range,
+so a bright colour in one map is not the same number as in another; read the colour bar before comparing systems.</p>
+</article>
+
+<article class="learn-card" id="learn-clusters">
+{{ head("clusters", "Conformations", "g3", "Conformational clustering") }}
+<h5>What it is</h5>
+<p>Clustering groups the frames of a trajectory into families of similar structures. It tells you how many main
+conformations the protein visits, how much time it spends in each, and gives one representative structure per family
+that you can show in a figure or use for docking.</p>
+<h5>How MD Lab calculates it</h5>
+<p>MD Lab starts from the pairwise backbone RMSD matrix (up to 300 frames, see 2D RMSD). It applies average-linkage
+hierarchical clustering: the two most similar groups are merged again and again, where the distance between two groups is
+the average RMSD over all their pairs. Merging stops at a cutoff chosen for each run:</p>
+<div class="formula">cutoff = max(1 Å, 0.6 × median pairwise RMSD)</div>
+<p>The bar chart shows the population (% of frames) of the largest clusters. For the top three clusters, the
+<b>medoid</b> (the frame with the smallest total RMSD to all other members) is saved as a PDB file.</p>
+<h5>How to read it</h5>
+<ul>
+<li>One <b>dominant cluster</b> (for example above 70%) means the protein mostly stays in one conformation.</li>
+<li>Several clusters of similar size mean the protein switches between distinct states; compare their representatives.</li>
+<li>Many tiny clusters usually mean a flexible protein or a run that has not settled.</li>
+<li>Use the representative of the largest cluster as "the" simulated structure rather than the last frame.</li>
+</ul>
+<h5>Watch out</h5>
+<p>The number of clusters depends on the cutoff, so it is not a physical constant. The cutoff adapts to each run, which
+makes cluster counts hard to compare between systems; compare populations and structures instead.</p>
+</article>
+
+<article class="learn-card" id="learn-pca">
+{{ head("pca", "Conformations", "g3", "PCA: principal component analysis") }}
+<h5>What it is</h5>
+<p>A protein's motion involves thousands of coordinates, but most of it is made of a few large, collective movements,
+such as a hinge opening or a loop swinging. PCA (also called essential dynamics) finds these main motions and ranks them
+by how much of the total movement they explain.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Up to 2000 frames of the Cα atoms are superposed on the first frame. MD Lab builds the covariance matrix of the
+Cα coordinates (3N × 3N, after subtracting the average structure) and diagonalizes it. The eigenvectors are the principal
+components (PCs); the eigenvalues give the variance of each. Three figures are made:</p>
+<ul>
+<li><b>Variance explained</b>: the share of motion in each of the first 10 PCs (bars) and the cumulative share (line).</li>
+<li><b>Projection</b>: every frame plotted on PC1 and PC2 (in Å), coloured by time.</li>
+<li><b>PC1 contribution</b>: each residue's share of PC1 (the squared length of its part of the eigenvector, in %).</li>
+</ul>
+<h5>How to read it</h5>
+<ul>
+<li>If the first two or three PCs explain most of the variance, the motion is dominated by a few clear movements.</li>
+<li>In the projection, separate <b>groups of dots</b> are distinct conformational states; a colour change between groups
+  shows when the transition happened.</li>
+<li>Residues with high PC1 contribution are the ones driving the main motion, often loops or domain hinges.</li>
+<li>A more compact projection cloud means a more rigid protein, useful for comparing apo and ligand-bound forms.</li>
+</ul>
+<h5>Watch out</h5>
+<p>PCA of a short run often captures slow drift rather than true equilibrium motion. PCs from different runs are not
+the same vectors, so compare projections only when they come from a common PCA.</p>
+</article>
+
+<article class="learn-card" id="learn-fel">
+{{ head("fel", "Conformations", "g3", "FEL: free energy landscape") }}
+<h5>What it is</h5>
+<p>A free energy landscape turns a trajectory into a map of stability. Conformations the protein visits often are low in
+free energy (stable basins); rarely visited ones are high. MD Lab draws two maps: one on PC1 and PC2 from PCA, and one
+on backbone RMSD and Rg.</p>
+<h5>How MD Lab calculates it</h5>
+<p>The two coordinates of every frame are put into a 2D histogram (12–40 bins per axis, depending on the number of
+frames). The histogram is smoothed with a Gaussian of one bin width, normalized to a probability P, and converted with
+the Boltzmann relation:</p>
+<div class="formula">ΔG = −k<sub>B</sub>T · ln P   (k<sub>B</sub>T = 2.494 kJ/mol at 300 K)</div>
+<p>The lowest point is set to 0, so every value is relative to the most stable state, in kJ/mol. Blank areas were never
+visited.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Deep blue basins</b> are the most stable conformations. One basin means one dominant state; several basins mean
+  several metastable states.</li>
+<li>The <b>barrier</b> (colour rise) between basins hints at how hard it is to move between states.</li>
+<li>On the RMSD–Rg map, a basin at low RMSD and stable Rg means the protein stays close to its starting, compact fold.</li>
+<li>Pick a frame from the deepest basin (or the top cluster representative) as the most typical structure.</li>
+</ul>
+<h5>Watch out</h5>
+<p>The map is only as good as the sampling: a single run of a few nanoseconds rarely crosses real barriers, so the
+depths of basins are qualitative. The 300 K conversion is fixed; at other temperatures the scale shifts slightly. Smoothing
+makes small basins look wider. Use it to compare systems, not as exact free energies.</p>
+</article>
+
+<article class="learn-card" id="learn-dccm">
+{{ head("dccm", "Flexibility", "g2", "DCCM: dynamic cross-correlation map") }}
+<h5>What it is</h5>
+<p>The DCCM shows which parts of a protein move together and which move against each other. It is used to find
+communication between distant sites, for example between an allosteric site and an active site, or between domains.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Up to 2000 frames of the Cα atoms are superposed on the first frame. For each residue, MD Lab takes its displacement
+from its average position, Δr<sub>i</sub>(t), and correlates the displacements of every pair of residues:</p>
+<div class="formula">C<sub>ij</sub> = ⟨Δr<sub>i</sub> · Δr<sub>j</sub>⟩ / √( ⟨Δr<sub>i</sub>²⟩ ⟨Δr<sub>j</sub>²⟩ )</div>
+<p>C<sub>ij</sub> ranges from −1 to +1 and is drawn as a residue-by-residue map, red for positive and blue for negative.</p>
+<h5>How to read it</h5>
+<ul>
+<li>The <b>diagonal</b> is always +1 (a residue moves with itself), and neighbours along the chain are usually positive.</li>
+<li><b>Red blocks</b> away from the diagonal are groups of residues that move in the same direction at the same time,
+  such as two strands of a sheet or a whole domain.</li>
+<li><b>Blue blocks</b> are anti-correlated regions moving in opposite directions, typical of hinge or breathing motions
+  where two lobes open and close.</li>
+<li>Comparing apo and ligand-bound maps shows how binding changes the coupling between regions.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Correlations near zero are common and mean no linear relation, not necessarily independence. Only the direction of
+motion along a line is captured; perpendicular or rotational coupling is missed. Correlations need long, converged
+runs; with short runs, treat weak values (|C| below about 0.3) with caution.</p>
+</article>
+
+<article class="learn-card" id="learn-dssp">
+{{ head("dssp", "Structure", "g4", "DSSP: secondary structure over time") }}
+<h5>What it is</h5>
+<p>DSSP (Define Secondary Structure of Proteins, Kabsch and Sander 1983) assigns every residue to a secondary structure
+type from the protein's backbone hydrogen-bond pattern. Following it over time shows whether helices and strands stay
+intact, unravel or form.</p>
+<h5>How MD Lab calculates it</h5>
+<p>For up to 1500 evenly spaced frames, MD Lab runs DSSP (as implemented in MDTraj) and uses its simplified three-state
+code: <b>helix</b> (α-helix, 3<sub>10</sub>-helix and π-helix), <b>strand</b> (β-strand and β-bridge) and <b>coil</b>
+(turns, bends and everything else). Two figures are made:</p>
+<ul>
+<li><b>DSSP over time</b>: a map with time across and residues up, coloured by state for every residue in every frame.</li>
+<li><b>Secondary structure content</b>: the percentage of residues in helix, strand and coil in each frame.</li>
+</ul>
+<h5>How to read it</h5>
+<ul>
+<li><b>Continuous horizontal bands</b> of one colour are stable helices or strands.</li>
+<li>A band that <b>breaks up or fades</b> marks a region that loses its structure; check whether RMSF is high there too.</li>
+<li>Flickering at the <b>ends</b> of helices and strands is normal fraying.</li>
+<li>In the content plot, flat lines mean the overall fold is preserved. A falling helix or strand percentage with rising
+  coil points to partial unfolding, often seen with destabilizing mutations.</li>
+</ul>
+<h5>Watch out</h5>
+<p>DSSP depends on hydrogen bonds, so brief thermal distortions can flip single residues for one frame; look at
+persistent changes. The simplified scheme merges helix types, so it cannot show a switch between α- and
+3<sub>10</sub>-helix. Compare the first frames with your crystal structure as a check.</p>
+</article>
+
+<article class="learn-card" id="learn-contact-map">
+{{ head("contact-map", "Structure", "g4", "Contact map") }}
+<h5>What it is</h5>
+<p>A contact map shows which residues are close to each other in space. It is a two-dimensional fingerprint of the
+fold: helices, sheets and domain packing each leave a recognizable pattern.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Up to 500 evenly spaced frames are taken. For every pair of residues, MD Lab measures the distance between their
+Cα atoms and counts the pair as in contact when it is below 8 Å. The <b>contact frequency</b> is the fraction of frames in
+which the pair is in contact, from 0 (never) to 1 (always). The map is symmetric, with residue numbers on both axes.</p>
+<h5>How to read it</h5>
+<ul>
+<li>The thick band along the <b>diagonal</b> comes from residues that are neighbours in the sequence; it is always present.</li>
+<li><b>Bands parallel to the diagonal</b>, close to it, are α-helices (residue i near i+3 and i+4).</li>
+<li><b>Lines parallel</b> to the diagonal further out are parallel β-strands; lines <b>perpendicular</b> to it are
+  antiparallel β-strands (hairpins).</li>
+<li><b>Blocks far from the diagonal</b> are tertiary contacts between distant parts of the chain, such as domain interfaces.</li>
+<li>Pale contacts (frequency well below 1) are transient: these are the interactions that break and form during the run.</li>
+</ul>
+<h5>Watch out</h5>
+<p>An 8 Å Cα cutoff is a standard but coarse choice; it reports nearby backbones, not specific side-chain interactions
+such as salt bridges. To see what changes between two systems, compare their maps side by side or subtract the data
+in the CSV file.</p>
+</article>
+
+<article class="learn-card" id="learn-energy">
+{{ head("energy", "Simulation quality", "g5", "System energy") }}
+<h5>What it is</h5>
+<p>This plot shows the energy of the whole simulated system, protein, water and ions together, during production. It is a
+quality check rather than a result: it tells you whether the simulation ran stably.</p>
+<h5>How MD Lab records it</h5>
+<p>The engine writes the energies at regular intervals: OpenMM through its StateDataReporter, GROMACS through the
+<code>.edr</code> file read with <code>gmx energy</code>. Two lines are plotted, in kJ/mol:</p>
+<ul>
+<li><b>Potential energy</b>: the force field energy of all bonds, angles, dihedrals, van der Waals and electrostatic interactions.</li>
+<li><b>Total energy</b>: potential plus kinetic energy (the energy of motion, related to temperature).</li>
+</ul>
+<p>The values are large and negative because thousands of water molecules interact favourably with each other.</p>
+<h5>How to read it</h5>
+<ul>
+<li>Both lines should <b>fluctuate around a flat average</b>. Small, fast fluctuations are normal: the thermostat
+  exchanges energy with an imaginary heat bath at constant temperature, so the total energy is not exactly conserved.</li>
+<li>A <b>steady drift</b> in total energy may point to a too-large time step or a problem in the setup.</li>
+<li>A <b>sudden jump</b> or a run that stops with very large values ("NaN" or "blowing up") indicates bad contacts
+  or an unstable structure; the job log will show it.</li>
+</ul>
+<h5>Watch out</h5>
+<p>The absolute energy depends on system size, so it cannot be compared between systems with different numbers of
+atoms. It is also not a binding or folding free energy: entropy and the solvent averaging are missing. Report it only as
+evidence that the simulation was stable.</p>
+</article>
+
+<article class="learn-card" id="learn-temperature">
+{{ head("temperature", "Simulation quality", "g5", "Temperature") }}
+<h5>What it is</h5>
+<p>The temperature plot checks that the thermostat keeps the system at the temperature you chose, usually 300 K. It is
+part of the evidence that the simulation represents the right conditions.</p>
+<h5>How MD Lab records it</h5>
+<p>Temperature in a simulation comes from the kinetic energy of the atoms. For N<sub>df</sub> degrees of freedom
+(three per atom, minus constraints and fixed motions):</p>
+<div class="formula">T = 2 E<sub>kin</sub> / (N<sub>df</sub> · k<sub>B</sub>)</div>
+<p>The engine reports it during production: OpenMM with the Langevin middle integrator, which couples atoms to a heat
+bath through friction and random kicks, and GROMACS with the V-rescale thermostat, which rescales velocities. The plot
+shows the instantaneous temperature in kelvin over time, and the summary gives its average.</p>
+<h5>How to read it</h5>
+<ul>
+<li>The temperature should <b>fluctuate around the target</b> and its average should be within about 1 K of it.</li>
+<li>Fluctuations of a few kelvin are normal and expected: in a finite system the instantaneous temperature naturally
+  varies. Smaller systems fluctuate more.</li>
+<li>A <b>drift</b> of the average away from the target, or a sudden spike, suggests a setup problem.</li>
+</ul>
+<h5>Watch out</h5>
+<p>A correct average temperature does not prove that every part of the system is well equilibrated, but a wrong one is
+a clear warning. Equilibration (NVT) happens before production and is not in this plot; production starts with
+the system already at the target temperature.</p>
+</article>
+
+<article class="learn-card" id="learn-density">
+{{ head("density", "Simulation quality", "g5", "Density") }}
+<h5>What it is</h5>
+<p>The density of the whole simulation box (protein, water and ions) shows whether the barostat holds the pressure
+correctly and whether the system has settled to a realistic packing of water.</p>
+<h5>How MD Lab records it</h5>
+<p>Density is simply the total mass of all atoms divided by the box volume:</p>
+<div class="formula">ρ = Σ m<sub>i</sub> / V<sub>box</sub></div>
+<p>Because the production run is in the NPT ensemble (constant pressure, 1 bar by default), the box volume, and so the
+density, can change. The engine reports it in g/mL during production: OpenMM with a Monte Carlo barostat, GROMACS with
+the C-rescale barostat.</p>
+<h5>How to read it</h5>
+<ul>
+<li>The density should be <b>flat with small fluctuations</b> during production.</li>
+<li>Water boxes settle near <b>1.0 g/mL</b> (about 0.98–1.03 g/mL, depending on the water model, temperature and the
+  amount of protein and salt). Proteins are denser than water, so a large protein in a small box gives a slightly higher value.</li>
+<li>A density that keeps <b>drifting</b> during production means the system was not fully equilibrated; consider a
+  longer equilibration time.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Different water models have slightly different densities at the same temperature, so small differences between runs
+with different water models are expected and not a problem. This is a quality check: report it to show that the
+system was equilibrated, not as a scientific result.</p>
+</article>
+
+<article class="learn-card" id="learn-volume">
+{{ head("volume", "Simulation quality", "g5", "Box volume") }}
+<h5>What it is</h5>
+<p>This plot shows the volume of the periodic simulation box over the production run. In a constant-pressure (NPT)
+simulation the box breathes slightly, and its volume is a simple check that the pressure control works.</p>
+<h5>How MD Lab records it</h5>
+<p>The box is the repeating cell that contains the protein, water and ions. With OpenMM it is a cube; with GROMACS it is
+a rhombic dodecahedron, a shape that needs about 29% less water than a cube for the same protein. The barostat
+(Monte Carlo in OpenMM, C-rescale in GROMACS) scales the box up or down so the average pressure matches the target
+(1 bar by default). The volume is reported in nm³ during production.</p>
+<h5>How to read it</h5>
+<ul>
+<li>The volume should <b>fluctuate around a constant average</b>. Fluctuations of a few tenths of a percent are normal.</li>
+<li>A <b>steady shrink or growth</b> during production means the box was still adjusting; the equilibration was probably
+  too short for this system.</li>
+<li>Volume and density are two views of the same thing: when the volume rises, the density falls.</li>
+<li>The size of the box also tells you if the protein has enough room: the padding you chose (default 1.0 nm) keeps the
+  protein away from its periodic copies.</li>
+</ul>
+<h5>Watch out</h5>
+<p>If the protein unfolds or rotates a lot in a small box, it can come close to its own periodic image, which affects the
+results. Use enough padding for flexible or elongated proteins. Like the energy, temperature and density plots, this one
+is mainly for quality control.</p>
+</article>
+
+<article class="learn-card" id="learn-ligand-rmsd">
+{{ head("ligand-rmsd", "Protein-ligand", "g6", "Ligand RMSD") }}
+<h5>What it is</h5>
+<p>The ligand RMSD shows how much the ligand moves inside the binding pocket compared with its starting (docked) pose. It
+is the most direct test of whether a docked pose is stable in a moving, solvated protein.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Every frame is first superposed on the <b>protein backbone</b> of the first production frame. The ligand is not fitted
+separately. MD Lab then computes the RMSD of the ligand's heavy atoms from their positions in the first frame, in Å.
+Because only the protein is fitted, the value includes both the ligand's own shape changes and any movement of the
+ligand relative to the protein (sliding, rotating or leaving).</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Low and flat</b> (often below about 2 Å) means the ligand keeps its pose: a good sign for the docking result.</li>
+<li>A rise to a <b>new stable plateau</b> means the ligand shifted to another pose and stayed there; look at the final
+  structure to see the new binding mode.</li>
+<li><b>Large and growing</b> values (for example above 5–10 Å) usually mean the ligand is leaving the pocket; confirm
+  with the protein-ligand distance plot.</li>
+<li>When you compare several ligands against one target, lower and steadier ligand RMSD suggests more stable binding.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Large, flexible ligands with many rotatable bonds can show higher RMSD while still bound. Symmetric groups (such as a
+flipping phenyl ring) can add RMSD without a real change. The reference is the start of production, which has already
+been equilibrated with restraints, so it can differ slightly from your docked file.</p>
+</article>
+
+<article class="learn-card" id="learn-ligand-distance">
+{{ head("ligand-distance", "Protein-ligand", "g6", "Minimum protein–ligand distance") }}
+<h5>What it is</h5>
+<p>This plot answers a simple question for every frame: is the ligand still touching the protein? It complements the
+ligand RMSD, which can rise even when the ligand only shifts within the pocket.</p>
+<h5>How MD Lab calculates it</h5>
+<p>For every frame, MD Lab measures the distances between all ligand heavy atoms and all protein heavy atoms (hydrogens
+excluded) and keeps the smallest one:</p>
+<div class="formula">d<sub>min</sub>(t) = min<sub>i ∈ ligand, j ∈ protein</sub> |r<sub>i</sub>(t) − r<sub>j</sub>(t)|</div>
+<p>The trajectory is first made whole across the periodic box, so the distance is measured to the real neighbour and not
+to a periodic copy. Values are in ångström.</p>
+<h5>How to read it</h5>
+<ul>
+<li>Values around <b>3–4 Å</b> are typical of direct contact (hydrogen bonds and van der Waals contacts).</li>
+<li>A steady low line means the ligand stays in contact with the protein the whole time.</li>
+<li>Values <b>above about 5 Å</b> mean the ligand has lost contact and is in the water; if it stays high, the ligand has left the pocket.</li>
+<li>Short spikes that come back down are temporary detachments, common for weak or surface binders.</li>
+</ul>
+<h5>Watch out</h5>
+<p>The minimum distance tells you that the ligand touches the protein, but not where. A ligand can leave the original
+pocket and stick to another part of the surface with a short distance. Use it with the ligand RMSD and the binding
+residues plot to confirm that the ligand stays in the intended site.</p>
+</article>
+
+<article class="learn-card" id="learn-ligand-contacts">
+{{ head("ligand-contacts", "Protein-ligand", "g6", "Key binding residues") }}
+<h5>What it is</h5>
+<p>This plot lists the residues that touch the ligand most often during the simulation: the interaction fingerprint of
+the binding pocket. It is the dynamic version of the 2D interaction diagram you get from docking.</p>
+<h5>How MD Lab calculates it</h5>
+<p>For every frame, MD Lab measures the distances between ligand heavy atoms and protein heavy atoms. A residue counts
+as in contact in that frame when any of its heavy atoms is within <b>4 Å</b> of any ligand heavy atom. The
+<b>contact frequency</b> is the percentage of frames with contact. The 20 most frequent residues are shown, leaving out any
+below 5%. Residue names use the numbering of your input structure.</p>
+<h5>How to read it</h5>
+<ul>
+<li>Residues with high frequency (for example above 70%) form the <b>stable core of the binding site</b>; these are the
+  interactions to discuss and, for design, to keep.</li>
+<li>Residues with medium frequency are part of a dynamic shell: they touch the ligand at times as side chains move.</li>
+<li>Compare with your docking result: if the docking contacts are also frequent here, the pose is supported by the simulation.</li>
+<li>Compare ligands: shared high-frequency residues point to hot spots of the pocket; differences explain differences in binding.</li>
+</ul>
+<h5>Watch out</h5>
+<p>A contact only means closeness, not the type of interaction. Use the hydrogen bond occupancy file to see which contacts
+are hydrogen bonds; hydrophobic and π contacts are not separated here. If the ligand left the pocket, the list mixes old and
+new sites, so check the ligand distance and RMSD first.</p>
+</article>
+
+<article class="learn-card" id="learn-ligand-hbonds">
+{{ head("ligand-hbonds", "Protein-ligand", "g6", "Protein–ligand hydrogen bonds") }}
+<h5>What it is</h5>
+<p>Hydrogen bonds between the ligand and the protein are often the most specific part of binding. This plot counts them in
+every frame, and a data file lists which ones are present and for how long.</p>
+<h5>How MD Lab calculates it</h5>
+<p>MD Lab finds all hydrogen bonds in each frame with the Wernet–Nilsson criterion (see intra-protein hydrogen bonds:
+donor-acceptor distance below 3.3 Å minus a penalty that grows with the bending angle). Only bonds with one partner in the
+ligand and the other in the protein are counted, whether the ligand is the donor or the acceptor. Two outputs are made:</p>
+<ul>
+<li>The <b>count over time</b>, plotted frame by frame.</li>
+<li>An <b>occupancy table</b> (ligand_hbond_occupancy.csv) with the 15 most frequent donor-acceptor pairs and the percentage
+  of frames in which each one is present.</li>
+</ul>
+<h5>How to read it</h5>
+<ul>
+<li>A count that stays at one or more most of the time means the ligand is anchored by hydrogen bonds.</li>
+<li>In the occupancy table, pairs <b>above about 50%</b> are stable, important interactions worth reporting; pairs below
+  about 10–20% are transient.</li>
+<li>Compare with the docking pose: hydrogen bonds predicted by docking that keep high occupancy here are well supported.</li>
+<li>Rising or falling counts over time can show the ligand settling into, or slipping out of, its pose.</li>
+</ul>
+<h5>Watch out</h5>
+<p>Hydrogen bonds to water are not counted, although water-bridged interactions can matter. The count is noisy frame to
+frame, so read the trend and the occupancy rather than single values. Occupancy depends on the definition, so other
+programs may give somewhat different percentages.</p>
+</article>
+
+<article class="learn-card" id="learn-ligand-sasa">
+{{ head("ligand-sasa", "Protein-ligand", "g6", "Ligand SASA in the complex") }}
+<h5>What it is</h5>
+<p>The ligand SASA shows how much of the ligand's surface is still exposed to water while it sits in the complex. A
+deeply buried ligand has a small SASA; a ligand that sits on the surface or is leaving the pocket has a large one.</p>
+<h5>How MD Lab calculates it</h5>
+<p>For up to 250 evenly spaced frames, MD Lab computes the solvent accessible surface area of every atom of the
+protein-ligand complex with the Shrake–Rupley method (water probe of 1.4 Å; see SASA). The areas of the ligand atoms are
+summed, giving the ligand's exposed area in Å² while the protein surrounds it. Because the protein is present, the parts of
+the ligand that touch the protein count as buried.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Low and stable</b> values mean the ligand stays buried in the pocket.</li>
+<li>A <b>rising</b> SASA means the ligand is becoming more exposed: it may be moving towards the pocket entrance or out of
+  the pocket. Check the ligand distance and RMSD at the same time.</li>
+<li>A <b>falling</b> SASA early in the run often means the pocket is closing around the ligand, a sign of induced fit.</li>
+<li>The fraction of the ligand buried can be estimated by comparing with the SASA of the free ligand (its total surface).</li>
+</ul>
+<h5>Watch out</h5>
+<p>Larger ligands naturally have larger SASA, so compare ligands with care and prefer relative changes over time.
+Some exposure is normal for ligands that bind in shallow pockets, and polar groups pointing into the water can be part of
+a good binding mode.</p>
+</article>
+
+<article class="learn-card" id="learn-mmgbsa">
+{{ head("mmgbsa", "Protein-ligand", "g6", "MM-GBSA binding energy") }}
+<h5>What it is</h5>
+<p>MM-GBSA (molecular mechanics with generalized Born and surface area solvation) is a popular end-point method to
+estimate how strongly a ligand binds. It uses the simulated structures to compute the energy difference between the
+complex and the separated protein and ligand.</p>
+<h5>How MD Lab calculates it</h5>
+<p>MD Lab uses the single-trajectory approach on up to 100 evenly spaced frames of the complex simulation. For each frame,
+the complex, the protein alone and the ligand alone (with the same coordinates) are evaluated with the force field and the
+GBn2 implicit solvent model in OpenMM, with no cutoff:</p>
+<div class="formula">ΔG<sub>bind</sub> ≈ E<sub>complex</sub> − E<sub>protein</sub> − E<sub>ligand</sub></div>
+<p>Each E is the molecular mechanics energy plus the implicit solvation energy. The plot shows ΔG per frame and the mean
+± standard deviation, in kJ/mol (the job page also shows it in kcal/mol; 1 kcal = 4.184 kJ). It is available with the AMBER
+protein force fields.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>More negative</b> values mean stronger predicted binding.</li>
+<li>Use it to <b>rank</b> ligands against the same target, run with the same settings; this is where MM-GBSA is most useful.</li>
+<li>A ΔG that stays steady over time indicates a stable pose; a drift towards zero suggests the ligand is losing its interactions.</li>
+</ul>
+<h5>Watch out</h5>
+<p>The entropy change on binding is not included, so values are usually much more negative than experimental binding
+free energies. Treat them as relative scores, not absolute affinities, and do not convert them directly to K<sub>d</sub>
+or IC<sub>50</sub>. Replicas improve reliability.</p>
+</article>
+
+</div>

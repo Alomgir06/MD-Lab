@@ -1,0 +1,65 @@
+# Deployment
+
+## Current production
+
+| Part | Where | Notes |
+|---|---|---|
+| Website | Vercel project `md-lab`, region `bom1` | https://mdlab-bd.vercel.app (also md-lab-seven.vercel.app) |
+| Database and file store | Supabase project `md-lab`, schema `mdlab` | pooler on port 6543 |
+| GPU worker | Modal app `mdlab-worker` | NVIDIA T4, checks the queue every 10 minutes |
+
+The Vercel project is **not** linked to this Git repository. Deployments are made by uploading
+`deploy-vercel/` and then the code bundle.
+
+## Secrets: where each one lives
+
+None of these are in this repository. Keep a copy in a password manager.
+
+| Variable | Set in | Purpose |
+|---|---|---|
+| `DATABASE_URL` | Vercel | Supabase Postgres connection |
+| `MDLAB_SECRET` | Vercel | Signs session cookies |
+| `MDLAB_WORKER_TOKEN` | Vercel **and** Modal secret `mdlab` | Lets GPU workers talk to the site |
+| `MDLAB_ADMIN_EMAIL`, `MDLAB_ADMIN_PASSWORD` | Vercel | The admin account, created at start-up |
+| `MDLAB_CODE_SHA256` | Vercel | sha256 of the approved site bundle |
+| `MDLAB_ASSET_SHA256` | Vercel | sha256 of the approved media bundles |
+| `MDLAB_PUBLIC_URL` | Vercel | Public address for payment return links |
+| `MDLAB_PAID_PACKS` | Vercel | `0` keeps paid packs as "coming soon" |
+| `MDLAB_BKASH_NUMBER`, `MDLAB_NAGAD_NUMBER`, `MDLAB_ROCKET_NUMBER` | Vercel | Manual mobile-banking payments |
+| `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX` | Vercel | Card/mobile gateway (when live) |
+| `MDLAB_SERVER` | Modal secret `mdlab` | The site address the worker calls |
+
+A full template is in [`.env.example`](../.env.example).
+
+## Updating the website
+
+```bash
+# 1. edit server/ (app.py, templates/, static/)
+python3 tools/make_code_bundle.py /tmp/mdlab-code-N.zip     # prints the sha256
+# 2. Vercel → md-lab → Settings → Environment Variables: set MDLAB_CODE_SHA256 to that value
+# 3. Redeploy (Deployments → … → Redeploy)
+# 4. Open https://mdlab-bd.vercel.app/setup/code and upload /tmp/mdlab-code-N.zip
+```
+
+The bundle is deterministic: the same `server/` always gives the same sha256.
+
+## Deploying `deploy-vercel/` from scratch
+
+```bash
+cd deploy-vercel
+vercel link            # choose the md-lab project
+vercel deploy --prod
+```
+
+`vercel.json` pins the region to `bom1` (Mumbai, closest to Bangladesh) and `.python-version` to 3.12.
+
+## Optional: deploy from GitHub automatically
+
+Vercel can be linked to this repository (Project → Settings → Git). Because the site runs from an uploaded
+bundle, a push would only redeploy the loader; step 4 above is still needed for site changes. Decide before
+linking.
+
+## Running on your own server instead
+
+Any Linux VPS works: run `server/` with `uvicorn` behind Caddy or Nginx, set `MDLAB_TRUST_PROXY=1` and
+`MDLAB_SECURE_COOKIE=1`, and keep `MDLAB_DATA_DIR` backed up. SQLite is used when `DATABASE_URL` is unset.

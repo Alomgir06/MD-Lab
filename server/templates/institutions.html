@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Institutions{% endblock %}
+{% block full %}
+<section class="page-hero slim-hero"><div class="wrap">
+  <span class="eyebrow">For universities and laboratories</span>
+  <h1>Computational Research Infrastructure for Universities and Laboratories</h1>
+  <p class="lead">Give a whole group or class molecular dynamics, with nothing to install and one shared balance.</p>
+  <div class="hero-ctas"><a class="btn primary" href="#contact">Talk to us</a><a class="btn ghost" href="/pricing#plan-university">See plans</a></div>
+</div></section>
+<main class="wrap"><div class="section">
+  <div class="inst-grid">
+    <div class="card inst"><span class="inst-ico">{{ icon('user', 20) }}</span><h3>Group access</h3><p>Accounts for every student and researcher in your lab or class.</p></div>
+    <div class="card inst"><span class="inst-ico">{{ icon('gpu', 20) }}</span><h3>Shared resources</h3><p>One balance of simulation time shared across the group, on servers we run.</p></div>
+    <div class="card inst"><span class="inst-ico">{{ icon('card', 20) }}</span><h3>Bulk credits</h3><p>Buy simulation time for many accounts in one purchase.</p></div>
+    <div class="card inst"><span class="inst-ico">{{ icon('grad', 20) }}</span><h3>Training</h3><p>Workshops on running and reading MD, arranged with your department.</p></div>
+    <div class="card inst"><span class="inst-ico">{{ icon('building', 20) }}</span><h3>Institutional packages</h3><p>Semester plans for departments and research centres.</p></div>
+    <div class="card inst"><span class="inst-ico">{{ icon('help', 20) }}</span><h3>Technical support</h3><p>Direct help with failed runs, protocols and results, by email or WhatsApp.</p></div>
+  </div>
+
+  <section class="contact-split" id="contact">
+    <div class="cs-copy">
+      <h2>Tell us about your group</h2>
+      <p class="muted">We reply by email to the address you give.</p>
+      <ul class="cs-list">
+        <li>{{ icon('mail', 16) }} <a href="mailto:{{ contact.email }}">{{ contact.email }}</a></li>
+        <li>{{ icon('chat', 16) }} <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }} (WhatsApp)</a></li>
+      </ul>
+    </div>
+    <div class="card cs-form">
+      {% if sent %}<div class="ok"><b>Thank you.</b> Your message has reached us and we will reply by email.</div>
+      {% else %}
+      {% if error %}<div class="err">{{ error }}</div>{% endif %}
+      <form method="post" action="/institutions#contact" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="hp" aria-hidden="true"><label>Website</label><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+        <div class="row2">
+          <div><label>Institution name</label><input type="text" name="institution" maxlength="160" required value="{{ form.institution or '' }}"></div>
+          <div><label>Contact person</label><input type="text" name="contact" maxlength="120" required value="{{ form.contact or '' }}"></div>
+        </div>
+        <div class="row2">
+          <div><label>Official email</label><input type="email" name="email" maxlength="160" required value="{{ form.email or '' }}"></div>
+          <div><label>Research group <span class="muted">(optional)</span></label><input type="text" name="group" maxlength="160" value="{{ form.group or '' }}"></div>
+        </div>
+        <label>Message</label><textarea name="message" rows="4" maxlength="5000" required placeholder="How many users, what you want to simulate, and when you want to start.">{{ form.message or '' }}</textarea>
+        <div><button class="btn primary">Send message</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+</div></main>
+{% endblock %}
