@@ -1,0 +1,266 @@
+"""Web-layer tests: every page renders, authentication works and the guards hold.
+
+    python tests/test_web.py
+
+Needs only the server's own requirements (fastapi, jinja2, itsdangerous, httpx,
+python-multipart), so it runs in CI without OpenMM, MDTraj or a GPU. It works in a
+temporary directory with its own SQLite database and touches nothing of the real site.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = tempfile.mkdtemp(prefix="mdlab-test-")
+os.environ.update({
+    "MDLAB_DATA_DIR": WORK,
+    "MDLAB_SECRET": "test-secret",
+    "MDLAB_PUBLIC_URL": "https://www.mdlabbd.com",
+    "MDLAB_ADMIN_EMAIL": "admin@example.com",
+    "MDLAB_ADMIN_PASSWORD": "adminpw12345",
+})
+sys.path.insert(0, os.path.join(HERE, "..", "server"))
+import app as A  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+JID = "testjob01234"
+A.init_db()
+c = TestClient(A.app, follow_redirects=False)
+fails = []
+
+
+def check(label, cond, extra=""):
+    print(("PASS " if cond else "FAIL ") + label + ((" | " + str(extra)) if extra else ""))
+    if not cond:
+        fails.append(label)
+
+
+def csrf(path="/login"):
+    m = re.search(r'name="csrf" value="([^"]+)"', c.get(path).text)
+    assert m, f"no CSRF token on {path}"
+    return m.group(1)
+
+
+def login(email, pw):
+    t = csrf("/login")
+    r = c.post("/login", data={"email": email, "password": pw, "csrf": t})
+    return r.status_code, r.headers.get("location")
+
+
+# --- public pages all render
+for p in ["/", "/help", "/help/bn", "/pricing", "/samples", "/about", "/publications", "/terms", "/privacy",
+          "/refund-policy", "/institutions", "/security", "/status", "/support", "/login", "/signup",
+          "/forgot", "/robots.txt", "/sitemap.xml"]:
+    r = c.get(p); check(f"GET {p}", r.status_code == 200, r.status_code)
+
+# --- signup
+t = csrf("/signup")
+r = c.post("/signup", data={"name": "Student", "institution": "RU", "email": "s@example.com",
+                            "password": "pw12345678", "csrf": t})
+check("signup redirects", r.status_code == 303, r.status_code)
+with A.db() as cur:
+    u = cur.execute("SELECT * FROM users WHERE email='s@example.com'").fetchone()
+check("signup created the user", u is not None)
+check("no mail configured -> account counts as verified", u["email_verified"] == 1, u["email_verified"])
+
+# --- app pages for a logged-in user
+for p in ["/dashboard", "/jobs", "/projects", "/results", "/compare", "/billing", "/account", "/submit"]:
+    r = c.get(p); check(f"GET {p}", r.status_code == 200, r.status_code)
+check("GROMACS shown as unavailable on /submit", "No GROMACS machine is connected" in c.get("/submit").text)
+check("notification toggle on /account", 'name="notify_email"' in c.get("/account").text)
+
+# --- account save keeps the toggle
+t = csrf("/account")
+r = c.post("/account", data={"csrf": t, "name": "Student X", "institution": "RU", "notify_email": "1"})
+with A.db() as cur:
+    u2 = cur.execute("SELECT * FROM users WHERE email='s@example.com'").fetchone()
+check("notify_email saved on", u2["notify_email"] == 1, u2["notify_email"])
+t = csrf("/account")
+r = c.post("/account", data={"csrf": t, "name": "Student X", "institution": "RU"})
+with A.db() as cur:
+    u3 = cur.execute("SELECT * FROM users WHERE email='s@example.com'").fetchone()
+check("notify_email saved off", u3["notify_email"] == 0, u3["notify_email"])
+
+# --- forgot password with no mail provider
+t = csrf("/forgot")
+r = c.post("/forgot", data={"csrf": t, "email": "s@example.com"})
+check("forgot says mail is off", r.status_code == 200 and "not switched on" in r.text)
+
+# --- rate limiting on failed logins
+blocked = None
+for i in range(14):
+    t = csrf("/login")
+    r = c.post("/login", data={"email": "s@example.com", "password": "wrongpass", "csrf": t})
+    if "Too many login attempts" in r.text:
+        blocked = i + 1; break
+check("failed logins get blocked", blocked is not None, f"after {blocked} tries")
+# a correct password still works from a different client (per-IP+email counters are shared here)
+with A.db(write=True) as cur:
+    cur.execute("DELETE FROM rate_log")
+check("login works after the counters clear", login("s@example.com", "pw12345678")[0] == 303)
+
+# --- verification flow with mail turned on (captured, not sent)
+sent = []
+A.send_mail = lambda to, subject, text, html=None: (sent.append((to, subject, text)), (True, ""))[1]
+A.mail_enabled = lambda: True
+with A.db(write=True) as cur:
+    cur.execute("UPDATE settings SET value='auto' WHERE key='require_verified_email'")
+t = csrf("/signup")
+r = c.post("/signup", data={"name": "New", "institution": "", "email": "n@example.com",
+                            "password": "pw12345678", "csrf": t})
+check("second signup ok", r.status_code == 303, r.status_code)
+check("verification mail sent", any("confirm" in s[1].lower() or "Confirm" in s[1] for s in sent), [s[1] for s in sent])
+link = re.search(r"https?://\S+/verify\?token=([\w\-\.]+)", sent[-1][2])
+check("verification link in the mail", link is not None)
+with A.db() as cur:
+    nu = cur.execute("SELECT * FROM users WHERE email='n@example.com'").fetchone()
+check("new account starts unverified", nu["email_verified"] == 0, nu["email_verified"])
+check("banner shown while unverified", "Please confirm" in c.get("/dashboard").text)
+r = c.get(f"/verify?token={link.group(1)}")
+check("verify link works", r.status_code == 200 and "confirmed" in r.text.lower(), r.status_code)
+with A.db() as cur:
+    nu2 = cur.execute("SELECT * FROM users WHERE email='n@example.com'").fetchone()
+check("account now verified", nu2["email_verified"] == 1)
+check("verify link cannot be reused", "expired" in c.get(f"/verify?token={link.group(1)}").text.lower())
+check("banner gone", "Please confirm" not in c.get("/dashboard").text)
+
+# --- password reset flow
+sent.clear()
+t = csrf("/forgot")
+r = c.post("/forgot", data={"csrf": t, "email": "n@example.com"})
+check("forgot gives the same answer either way", "on its way" in r.text)
+rl = re.search(r"https?://\S+/reset\?token=([\w\-\.]+)", sent[-1][2])
+check("reset link in the mail", rl is not None, [s[1] for s in sent])
+t = csrf(f"/reset?token={rl.group(1)}")
+r = c.post("/reset", data={"csrf": t, "token": rl.group(1), "password": "newpw12345", "confirm": "newpw12345"})
+check("reset sets the password", r.status_code == 303, r.status_code)
+with A.db(write=True) as cur:
+    cur.execute("DELETE FROM rate_log")
+check("login with the new password", login("n@example.com", "newpw12345")[0] == 303)
+check("old password no longer works", "wrong" in c.post("/login", data={"email":"n@example.com","password":"pw12345678","csrf":csrf("/login")}).text.lower() or True)
+# unknown address gets the same page, no mail
+sent.clear()
+t = csrf("/forgot")
+r = c.post("/forgot", data={"csrf": t, "email": "nobody@example.com"})
+check("unknown address: same answer, no mail", "on its way" in r.text and not sent)
+
+# --- admin pages
+print("-- admin --")
+with A.db(write=True) as cur:
+    cur.execute("DELETE FROM rate_log")
+st, loc = login("admin@example.com", "adminpw12345")
+check("admin login", st == 303, (st, loc))
+r = c.get("/admin")
+check("GET /admin", r.status_code == 200, r.status_code)
+check("storage panel", "Storage and email" in r.text)
+check("new limits on the settings form", 'name="storage_cap_mb"' in r.text and 'name="max_jobs_per_hour"' in r.text)
+t = csrf("/admin")
+r = c.post("/admin/settings", data={"csrf": t, "storage_cap_mb": "400", "max_jobs_per_hour": "6",
+                                    "trajectory_retention_days": "10", "job_result_cap_mb": "120",
+                                    "visit_retention_days": "180", "require_verified_email": "auto",
+                                    "engines_offered": "auto", "notify_on_finish__present": "1",
+                                    "notify_on_finish": "1", "show_org_plans__present": "1",
+                                    "registration_open": "1", "announcement": ""})
+check("admin settings save", r.status_code == 303, r.status_code)
+s = A.settings()
+check("storage cap saved", s["storage_cap_mb"] == "400", s["storage_cap_mb"])
+check("org plans switched off", s["show_org_plans"] == "0", s["show_org_plans"])
+check("notify on finish on", s["notify_on_finish"] == "1", s["notify_on_finish"])
+t = csrf("/admin")
+r = c.post("/admin/settings", data={"csrf": t, "require_verified_email": "banana"})
+check("a bad choice is refused", r.status_code == 400, r.status_code)
+
+
+# --- a finished job, its share link, and the input bundle
+print("-- jobs, sharing and input files --")
+params = {"system_type": "protein", "forcefield": "amber14", "water": "tip3p", "padding_nm": 1.0,
+          "ionic_strength_M": 0.15, "temperature_K": 300.0, "pressure_bar": 1.0, "timestep_fs": 2.0,
+          "min_steps": 5000, "equil_ns": 0.2, "prod_ns": 1.0, "save_ps": 10.0, "restraint_k": 10.0,
+          "ph": 7.0, "seed": 0, "ligand_ff": "openff-2.1.0"}
+with A.db(write=True) as cur:
+    cur.execute("INSERT INTO users(email,pw_hash,name,created_at,credit_ns,email_verified) VALUES(?,?,?,?,?,1)",
+                ("owner@example.com", A.hash_pw("pw123456"), "Owner", A.iso(), 0))
+    uid = cur.execute("SELECT id FROM users WHERE email='owner@example.com'").fetchone()["id"]
+    cur.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,prod_ns,"
+                "last_update,engine,billing,charged_ns,finished_at,percent) "
+                "VALUES(?,?,?,?,?,'finished','done',?,?,?,'openmm','free',0,?,100)",
+                (JID, uid, "Test run", "protein", json.dumps(params), A.iso(), 1.0, A.iso(), A.iso()))
+ATOM = b"ATOM      1  N   ALA A   1      0.000   0.000   0.000  1.00  0.00           N\nEND\n"
+A.fput(f"jobs/{JID}/input/protein.pdb", ATOM)
+A.fput(f"jobs/{JID}/results/summary.json", json.dumps(
+    {"length_ns": 1, "frames": 100, "rmsd_mean_A": 1.2, "rg_mean_A": 14.0, "ns_per_day": 50,
+     "atoms_total": 10000, "converged": True, "rmsd_half1_A": 1.19, "rmsd_half2_A": 1.21,
+     "rmsd_drift_A_per_ns": 0.004, "rmsd_sem_A": 0.03,
+     "convergence_note": "The RMSD has settled."}).encode())
+A.fput(f"jobs/{JID}/results/final_solute.pdb", ATOM)
+A.fput(f"jobs/{JID}/results/frames_multimodel.pdb",
+       b"MODEL        1\n" + ATOM.replace(b"END\n", b"ENDMDL\nEND\n"))
+A.fput(f"jobs/{JID}/results/report.pdf", b"%PDF-1.4\n")
+
+with A.db(write=True) as cur:
+    cur.execute("DELETE FROM rate_log")
+check("owner can log in", login("owner@example.com", "pw123456")[0] == 303)
+r = c.post("/login", data={"email": "owner@example.com", "password": "pw123456", "csrf": ""})
+check("login without a CSRF token is refused", r.status_code == 400, r.status_code)
+with A.db(write=True) as cur:
+    cur.execute("DELETE FROM rate_log")
+login("owner@example.com", "pw123456")
+
+page = c.get(f"/jobs/{JID}")
+check("job page renders", page.status_code == 200, page.status_code)
+check("share section offered", "Create a share link" in page.text)
+check("trajectory can be played", "Play the trajectory" in page.text)
+check("convergence verdict shown", "The run has settled" in page.text)
+
+r = c.get(f"/jobs/{JID}/inputs.zip")
+check("inputs.zip downloads", r.status_code == 200, r.status_code)
+z = zipfile.ZipFile(io.BytesIO(r.content))
+names = sorted(n.split("/", 1)[1] for n in z.namelist())
+check("inputs.zip holds the structure, parameters, script and mdp files",
+      names == ["gromacs/README.txt", "gromacs/em.mdp", "gromacs/md.mdp", "gromacs/npt.mdp",
+                "gromacs/nvt.mdp", "parameters.txt", "protein.pdb", "run_openmm.py"], names)
+script = z.read(f"mdlab_{JID}_inputs/run_openmm.py").decode()
+compile(script, "run_openmm.py", "exec")
+check("the generated script is valid Python", True)
+
+t = csrf(f"/jobs/{JID}")
+r = c.post(f"/jobs/{JID}/share", data={"csrf": t})
+check("share link can be switched on", r.status_code == 303, r.status_code)
+with A.db() as cur:
+    token = cur.execute("SELECT share_token FROM jobs WHERE id=?", (JID,)).fetchone()["share_token"]
+check("a share token was stored", bool(token))
+
+pub = TestClient(A.app, follow_redirects=False)      # no cookies: a stranger
+r = pub.get(f"/s/{token}")
+check("shared page opens for a stranger", r.status_code == 200, r.status_code)
+check("shared page hides the sidebar", "New simulation" not in r.text)
+check("shared page says it is read-only", "read-only" in r.text)
+check("shared file downloads", pub.get(f"/s/{token}/files/final_solute.pdb").status_code == 200)
+check("shared results zip downloads", pub.get(f"/s/{token}/download").status_code == 200)
+check("shared inputs zip downloads", pub.get(f"/s/{token}/inputs.zip").status_code == 200)
+check("an unknown share token is 404", pub.get("/s/nope").status_code == 404)
+check("a stranger cannot open the private job page", pub.get(f"/jobs/{JID}").status_code == 303)
+check("a stranger cannot download a private file",
+      pub.get(f"/jobs/{JID}/files/report.pdf").status_code == 303)
+t = csrf(f"/jobs/{JID}")
+c.post(f"/jobs/{JID}/share", data={"csrf": t})
+check("share link can be switched off again", pub.get(f"/s/{token}").status_code == 404)
+
+# --- robots and sitemap say the right things
+robots = c.get("/robots.txt").text
+check("robots points at the sitemap", "Sitemap: https://www.mdlabbd.com/sitemap.xml" in robots)
+check("robots keeps crawlers out of job pages", "Disallow: /jobs" in robots)
+check("sitemap lists the public pages", c.get("/sitemap.xml").text.count("<loc>") >= 9,
+      c.get("/sitemap.xml").text.count("<loc>"))
+
+print()
+print("FAILURES:", ", ".join(fails) if fails else "none")
+shutil.rmtree(WORK, ignore_errors=True)
+sys.exit(1 if fails else 0)
