@@ -33,12 +33,26 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("MDLAB_DATA_DIR", os.path.join(HERE, "..", "data"))
 SECRET = os.environ.get("MDLAB_SECRET") or secrets.token_hex(32)
-WORKER_TOKEN = os.environ.get("MDLAB_WORKER_TOKEN", "")
+# One or more worker tokens, comma separated, so a token can be replaced without stopping the workers.
+WORKER_TOKENS = [t.strip() for t in os.environ.get("MDLAB_WORKER_TOKEN", "").split(",") if t.strip()]
+WORKER_TOKEN = WORKER_TOKENS[0] if WORKER_TOKENS else ""
 ADMIN_EMAIL = os.environ.get("MDLAB_ADMIN_EMAIL", "").strip().lower()
 ADMIN_PASSWORD = os.environ.get("MDLAB_ADMIN_PASSWORD", "")
 TRUST_PROXY = os.environ.get("MDLAB_TRUST_PROXY") == "1"
 SECURE_COOKIE = os.environ.get("MDLAB_SECURE_COOKIE", "0") == "1"
 PUBLIC_URL = os.environ.get("MDLAB_PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")
+# Outgoing email: password reset, address confirmation and the "your run has finished" notice.
+# Email routing on the domain only receives mail, so sending needs a provider: either SMTP
+# (Brevo, Zoho, Mailjet, a Gmail app password) or Resend's HTTPS API. Unset = no mail is sent,
+# and every page that would send one says so instead of failing silently.
+SMTP_HOST = os.environ.get("MDLAB_SMTP_HOST", "")
+SMTP_PORT = int(os.environ.get("MDLAB_SMTP_PORT") or 587)
+SMTP_USER = os.environ.get("MDLAB_SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("MDLAB_SMTP_PASSWORD", "")
+SMTP_SSL = os.environ.get("MDLAB_SMTP_SSL") == "1"        # 1 = TLS from the start (port 465), else STARTTLS
+RESEND_API_KEY = os.environ.get("MDLAB_RESEND_API_KEY", "")
+MAIL_FROM = os.environ.get("MDLAB_MAIL_FROM", "MD Lab <contact@mdlabbd.com>")
+MAIL_REPLY_TO = os.environ.get("MDLAB_MAIL_REPLY_TO", "")
 # Payments. SSLCommerz takes cards and mobile banking; leave unset until the merchant account exists.
 SSLC_STORE_ID = os.environ.get("SSLCOMMERZ_STORE_ID", "")
 SSLC_STORE_PASS = os.environ.get("SSLCOMMERZ_STORE_PASSWORD", "")
@@ -82,6 +96,18 @@ DEFAULT_SETTINGS = {
     "registration_open": "1",
     "result_retention_days": "30" if PG else "0",  # delete finished jobs' result files after N days (0 = keep)
     "announcement": "",
+    # Which engines the site offers. "auto" = only engines a worker has ever registered with,
+    # so GROMACS is hidden until a GROMACS machine connects. Or list them: "openmm,gromacs".
+    "engines_offered": "auto",
+    # "auto" = ask for email confirmation before the first run when email sending is configured.
+    "require_verified_email": "auto",
+    "notify_on_finish": "1",         # send "your run has finished" mail (users can turn it off)
+    "max_jobs_per_hour": "6",        # per user, on top of the active-job limit
+    "storage_cap_mb": "400",         # stop accepting new runs above this (Supabase free tier is 500 MB)
+    "job_result_cap_mb": "120",      # refuse a single run's results above this
+    "trajectory_retention_days": "10",  # drop the heavy trajectory this long after a run, keep figures and tables
+    "visit_retention_days": "180",   # delete older rows from the visit log
+    "show_org_plans": "0",           # show the Research group and University plans on /pricing
 }
 
 FORM_CHOICES = {
@@ -162,6 +188,15 @@ CREATE TABLE IF NOT EXISTS projects(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, description TEXT, target TEXT,
   status TEXT DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS projects_user ON projects(user_id);
+CREATE TABLE IF NOT EXISTS tokens(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL, token_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);
+CREATE INDEX IF NOT EXISTS tokens_hash ON tokens(token_hash);
+CREATE TABLE IF NOT EXISTS rate_log(
+  id INTEGER PRIMARY KEY, bucket TEXT NOT NULL, who TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS rate_log_key ON rate_log(bucket, who, created_at);
+CREATE TABLE IF NOT EXISTS mail_log(
+  id INTEGER PRIMARY KEY, to_email TEXT, subject TEXT, status TEXT, error TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS inquiries(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER, name TEXT, email TEXT, organization TEXT,
   group_name TEXT, topic TEXT, job_ref TEXT, message TEXT, status TEXT DEFAULT 'new', ip_hash TEXT,
@@ -170,7 +205,10 @@ CREATE TABLE IF NOT EXISTS inquiries(
 MIGRATIONS = [("users", "credit_ns", "REAL DEFAULT 0"), ("jobs", "engine", "TEXT DEFAULT 'openmm'"),
               ("jobs", "billing", "TEXT DEFAULT 'free'"), ("jobs", "charged_ns", "REAL DEFAULT 0"),
               ("jobs", "refunded_ns", "REAL DEFAULT 0"), ("payments", "discount_bdt", "REAL DEFAULT 0"),
-              ("jobs", "results_deleted", "INTEGER DEFAULT 0"), ("jobs", "project_id", "INTEGER")]
+              ("jobs", "results_deleted", "INTEGER DEFAULT 0"), ("jobs", "project_id", "INTEGER"),
+              ("users", "email_verified", "INTEGER DEFAULT 0"), ("users", "notify_email", "INTEGER DEFAULT 1"),
+              ("jobs", "share_token", "TEXT"), ("jobs", "trimmed", "INTEGER DEFAULT 0"),
+              ("jobs", "result_mb", "REAL DEFAULT 0")]
 
 
 def now():
@@ -299,6 +337,10 @@ def init_db():
                 cols = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
             if col not in cols:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+                if (table, col) == ("users", "email_verified"):
+                    # Accounts that existed before confirmation was added count as confirmed,
+                    # so switching email on never locks anyone out.
+                    c.execute("UPDATE users SET email_verified=1")
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
         if ADMIN_EMAIL and ADMIN_PASSWORD:
@@ -388,6 +430,31 @@ def fdelete(prefix: str):
     shutil.rmtree(_fpath(prefix.rstrip("/")), ignore_errors=True)
 
 
+def fdelete_one(key: str):
+    """Delete one stored file."""
+    if PG:
+        with db() as c:
+            c.execute("DELETE FROM files WHERE key=?", (key,))
+        return
+    try:
+        os.remove(_fpath(key))
+    except OSError:
+        pass
+
+
+def fsize(prefix: str) -> int:
+    """Stored bytes under prefix/ (what the database or disk actually holds)."""
+    prefix = prefix.rstrip("/") + "/"
+    if PG:
+        with db() as c:
+            return int(c.execute("SELECT COALESCE(SUM(size),0) FROM files WHERE starts_with(key, ?)",
+                                 (prefix,)).fetchone()[0])
+    total = 0
+    for root, _, names in os.walk(_fpath(prefix.rstrip("/"))):
+        total += sum(os.path.getsize(os.path.join(root, n)) for n in names)
+    return total
+
+
 def storage_mb():
     if not PG:
         return None
@@ -413,35 +480,276 @@ def send_bytes(data: bytes, filename: str, download=True, cache=None):
 
 
 _LAST_CLEANUP = 0.0
+# Heavy files dropped first, once a run is older than trajectory_retention_days. Figures, tables,
+# the report and the small structures stay, so a results page still works after trimming.
+TRIM_FILES = ("trajectory_solute.xtc", "final_system.pdb")
+# EPS copies are built on demand from the 300 dpi PNG now, so stored ones can go.
+TRIM_EXTS = (".eps",)
+
+
+def _setting_num(st, key, default=0.0):
+    try:
+        return float(st.get(key, default) or 0)
+    except (TypeError, ValueError):
+        return default
+
+
+def trim_job_files(jid: str) -> int:
+    """Drop one finished run's heavy files and mark it trimmed."""
+    gone = 0
+    for name in flist(f"jobs/{jid}/results"):
+        if name in TRIM_FILES or name.lower().endswith(TRIM_EXTS):
+            fdelete_one(f"jobs/{jid}/results/{name}")
+            gone += 1
+    with db() as c:
+        c.execute("UPDATE jobs SET trimmed=1, result_mb=? WHERE id=?",
+                  (round(fsize(f"jobs/{jid}") / 1048576, 2), jid))
+    return gone
 
 
 def cleanup_old_results(force=False):
-    """Remove result files of jobs that finished more than result_retention_days ago."""
+    """Housekeeping, at most once an hour: delete the results of long-finished runs, drop the heavy
+    trajectory of older ones, and trim the visit, rate-limit, token and mail logs."""
     global _LAST_CLEANUP
-    import time
     if not force and time.time() - _LAST_CLEANUP < 3600:
         return 0
     _LAST_CLEANUP = time.time()
-    try:
-        days = float(settings().get("result_retention_days", "0") or 0)
-    except ValueError:
-        days = 0
-    if days <= 0:
-        return 0
-    cutoff = (now() - dt.timedelta(days=days)).isoformat()
-    with db() as c:
-        old = [r[0] for r in c.execute("SELECT id FROM jobs WHERE status IN ('done','failed','cancelled') "
-                                       "AND finished_at<? AND COALESCE(results_deleted,0)=0", (cutoff,))]
-    for jid in old:
-        fdelete(f"jobs/{jid}")
+    st = settings()
+    removed = 0
+    days = _setting_num(st, "result_retention_days")
+    if days > 0:
+        cutoff = iso(now() - dt.timedelta(days=days))
         with db() as c:
-            c.execute("UPDATE jobs SET results_deleted=1 WHERE id=?", (jid,))
-    return len(old)
+            old = [r[0] for r in c.execute("SELECT id FROM jobs WHERE status IN ('done','failed','cancelled') "
+                                           "AND finished_at<? AND COALESCE(results_deleted,0)=0", (cutoff,))]
+        for jid in old:
+            fdelete(f"jobs/{jid}")
+            with db() as c:
+                c.execute("UPDATE jobs SET results_deleted=1, trimmed=1, result_mb=0 WHERE id=?", (jid,))
+        removed += len(old)
+    tdays = _setting_num(st, "trajectory_retention_days")
+    if tdays > 0:
+        cutoff = iso(now() - dt.timedelta(days=tdays))
+        with db() as c:
+            mid = [r[0] for r in c.execute("SELECT id FROM jobs WHERE status IN ('done','failed','cancelled') "
+                                           "AND finished_at<? AND COALESCE(results_deleted,0)=0 "
+                                           "AND COALESCE(trimmed,0)=0", (cutoff,))]
+        for jid in mid:
+            trim_job_files(jid)
+    vdays = _setting_num(st, "visit_retention_days")
+    with db() as c:
+        if vdays > 0:
+            c.execute("DELETE FROM visits WHERE day<?",
+                      ((now().date() - dt.timedelta(days=vdays)).isoformat(),))
+        c.execute("DELETE FROM rate_log WHERE created_at<?", (iso(now() - dt.timedelta(days=2)),))
+        c.execute("DELETE FROM tokens WHERE expires_at<?", (iso(now() - dt.timedelta(days=7)),))
+        c.execute("DELETE FROM mail_log WHERE created_at<?", (iso(now() - dt.timedelta(days=30)),))
+    return removed
+
+
+def storage_state():
+    """How full the result storage is: used MB, the cap and whether new runs are still accepted."""
+    used = storage_mb()
+    cap = _setting_num(settings(), "storage_cap_mb")
+    if used is None or cap <= 0:
+        return {"used_mb": used, "cap_mb": cap or None, "percent": None, "full": False, "warn": False}
+    pct = round(used / cap * 100)
+    return {"used_mb": used, "cap_mb": cap, "percent": pct, "full": pct >= 100, "warn": pct >= 80}
+
+
+def upload_cap_mb(st=None) -> float:
+    """The upload cap we can really accept: the setting, held down by the host's body limit."""
+    mb = float((st or settings()).get("max_upload_mb") or 0)
+    return min(mb, MAX_BODY_MB) if MAX_BODY_MB else mb
 
 
 def settings():
     with db() as c:
         return {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings")}
+
+
+# ----------------------------------------------------------------------------
+# Which engines can actually run (a GROMACS option with no GROMACS machine only wastes a run)
+# ----------------------------------------------------------------------------
+ALL_ENGINES = ("openmm", "gromacs")
+_ENGINES_CACHE = (0.0, None)
+
+
+def engine_availability(force=False):
+    """{engine: {"offered": bool, "online": bool}}. "offered" means a worker with that engine has
+    registered at some point (or the admin listed it in engines_offered); "online" means one has
+    been seen in the last few minutes. Workers that start on demand are offered but often offline."""
+    global _ENGINES_CACHE
+    age, cached = _ENGINES_CACHE
+    if cached and not force and time.time() - age < 60:
+        return cached
+    mode = (settings().get("engines_offered") or "auto").strip().lower()
+    out = {e: {"offered": False, "online": False, "last_seen": None} for e in ALL_ENGINES}
+    fresh = iso(now() - dt.timedelta(minutes=5))
+    try:
+        with db() as c:
+            rows = c.execute("SELECT capabilities, last_seen FROM workers").fetchall()
+    except Exception:
+        rows = []
+    for w in rows:
+        try:
+            caps = json.loads(w["capabilities"] or "{}")
+        except ValueError:
+            caps = {}
+        for e in (caps.get("engines") or ["openmm"]):
+            if e in out:
+                out[e]["offered"] = True
+                if (w["last_seen"] or "") >= fresh:
+                    out[e]["online"] = True
+                if (w["last_seen"] or "") > (out[e]["last_seen"] or ""):
+                    out[e]["last_seen"] = w["last_seen"]
+    if mode != "auto":
+        listed = {x.strip() for x in mode.split(",")}
+        for e in out:
+            out[e]["offered"] = e in listed
+    _ENGINES_CACHE = (time.time(), out)
+    return out
+
+
+def engines_offered():
+    return [e for e, v in engine_availability().items() if v["offered"]]
+
+
+def engine_choices():
+    """The engine radio buttons, with the ones that have no machine marked instead of hidden."""
+    av = engine_availability()
+    return [(k, label, av.get(k, {}).get("offered", False)) for k, label in FORM_CHOICES["engine"]]
+
+
+# ----------------------------------------------------------------------------
+# Rate limits (stops password guessing and one person burning the free GPU time)
+# ----------------------------------------------------------------------------
+def rate_count(bucket: str, who: str, minutes: int) -> int:
+    with db() as c:
+        return int(c.execute("SELECT COUNT(*) FROM rate_log WHERE bucket=? AND who=? AND created_at>=?",
+                             (bucket, who, iso(now() - dt.timedelta(minutes=minutes)))).fetchone()[0])
+
+
+def rate_hit(bucket: str, who: str):
+    with db() as c:
+        c.execute("INSERT INTO rate_log(bucket,who,created_at) VALUES(?,?,?)", (bucket, who, iso()))
+
+
+def rate_ok(bucket: str, who: str, limit: int, minutes: int, record=True) -> bool:
+    """True while fewer than `limit` events are in the window; records this one when asked."""
+    if not who:
+        return True
+    try:
+        if rate_count(bucket, who, minutes) >= limit:
+            return False
+        if record:
+            rate_hit(bucket, who)
+    except Exception:
+        return True        # never lock people out because the log failed
+    return True
+
+
+# ----------------------------------------------------------------------------
+# Email: password reset, address confirmation and the "run finished" notice
+# ----------------------------------------------------------------------------
+def mail_enabled() -> bool:
+    return bool(RESEND_API_KEY or (SMTP_HOST and SMTP_USER))
+
+
+def _mail_address(value: str) -> str:
+    return value.split("<")[-1].strip().strip(">") if "<" in value else value.strip()
+
+
+def send_mail(to: str, subject: str, text: str, html: str | None = None) -> tuple[bool, str]:
+    """Send one message. Returns (sent, error). Never raises: a failed mail must not break a page."""
+    if not mail_enabled():
+        return False, "email sending is not configured"
+    err = ""
+    try:
+        if RESEND_API_KEY:
+            payload = {"from": MAIL_FROM, "to": [to], "subject": subject, "text": text}
+            if html:
+                payload["html"] = html
+            if MAIL_REPLY_TO:
+                payload["reply_to"] = MAIL_REPLY_TO
+            req = urllib.request.Request(
+                "https://api.resend.com/emails", data=json.dumps(payload).encode(),
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                r.read(4096)
+        else:
+            import smtplib
+            from email.message import EmailMessage
+            msg = EmailMessage()
+            msg["From"], msg["To"], msg["Subject"] = MAIL_FROM, to, subject
+            if MAIL_REPLY_TO:
+                msg["Reply-To"] = MAIL_REPLY_TO
+            msg.set_content(text)
+            if html:
+                msg.add_alternative(html, subtype="html")
+            if SMTP_SSL:
+                smtp = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=20)
+            else:
+                smtp = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20)
+                smtp.starttls()
+            with smtp:
+                smtp.login(SMTP_USER, SMTP_PASSWORD)
+                smtp.send_message(msg)
+    except Exception as e:
+        err = f"{type(e).__name__}: {e}"[:300]
+    try:
+        with db() as c:
+            c.execute("INSERT INTO mail_log(to_email,subject,status,error,created_at) VALUES(?,?,?,?,?)",
+                      (to[:160], subject[:160], "sent" if not err else "failed", err, iso()))
+    except Exception:
+        pass
+    return (not err), err
+
+
+def mail_page(title: str, lines: list[str], button: tuple[str, str] | None = None) -> str:
+    """One plain, readable HTML layout for every message the site sends."""
+    body = "".join(f'<p style="margin:0 0 14px;line-height:1.6">{t}</p>' for t in lines)
+    btn = ""
+    if button:
+        btn = (f'<p style="margin:22px 0"><a href="{button[1]}" style="background:#0d9488;color:#fff;'
+               f'text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block">'
+               f'{button[0]}</a></p>')
+    return (f'<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;'
+            f'max-width:560px;margin:0 auto;padding:24px">'
+            f'<p style="font-size:18px;font-weight:700;color:#10243A;margin:0 0 18px">MD Lab</p>'
+            f'<h1 style="font-size:20px;margin:0 0 16px">{title}</h1>{body}{btn}'
+            f'<p style="color:#64748b;font-size:13px;margin-top:26px;border-top:1px solid #e2e8f0;padding-top:14px">'
+            f'MD Lab · free molecular dynamics for students · <a href="{PUBLIC_URL}" '
+            f'style="color:#0d9488">{PUBLIC_URL.split("//")[-1]}</a></p></div>')
+
+
+# ----------------------------------------------------------------------------
+# One-time links (password reset, address confirmation, shared results)
+# ----------------------------------------------------------------------------
+def _token_hash(tok: str) -> str:
+    return hashlib.sha256(f"{tok}|{SECRET}".encode()).hexdigest()
+
+
+def make_token(uid: int, kind: str, hours: float) -> str:
+    tok = secrets.token_urlsafe(32)
+    with db(write=True) as c:
+        c.execute("DELETE FROM tokens WHERE user_id=? AND kind=? AND used_at IS NULL", (uid, kind))
+        c.execute("INSERT INTO tokens(user_id,kind,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)",
+                  (uid, kind, _token_hash(tok), iso(), iso(now() + dt.timedelta(hours=hours))))
+    return tok
+
+
+def use_token(tok: str, kind: str):
+    """User id for a valid, unused token, which is then marked used. None for anything else."""
+    if not tok or len(tok) > 200:
+        return None
+    with db(write=True) as c:
+        r = c.execute("SELECT id, user_id, expires_at, used_at FROM tokens WHERE token_hash=? AND kind=?",
+                      (_token_hash(tok), kind)).fetchone()
+        if not r or r["used_at"] or (r["expires_at"] or "") < iso():
+            return None
+        c.execute("UPDATE tokens SET used_at=? WHERE id=?", (iso(), r["id"]))
+        return r["user_id"]
 
 
 # ----------------------------------------------------------------------------
@@ -508,8 +816,10 @@ def render(request: Request, name: str, **ctx):
     s = session(request)
     if not s.get("csrf"):
         s = {**s, "csrf": secrets.token_urlsafe(16)}
-    resp = templates.TemplateResponse(request, name, {"user": user, "csrf": s["csrf"],
-                                                      "settings": settings(), **ctx})
+    st = settings()
+    resp = templates.TemplateResponse(request, name, {"user": user, "csrf": s["csrf"], "settings": st,
+                                                      "verify_banner": needs_verification(user, st),
+                                                      "upload_mb": upload_cap_mb(st), **ctx})
     if not request.cookies.get("mdlab_session") or not session(request).get("csrf"):
         set_session(resp, s)
     return resp
@@ -588,6 +898,12 @@ def help_page(request: Request):
     return render(request, "help.html")
 
 
+@app.get("/help/bn", response_class=HTMLResponse)
+def help_page_bn(request: Request):
+    """The same guide in Bengali, shorter, for students who read Bengali more easily."""
+    return render(request, "help_bn.html", page_lang="bn")
+
+
 @app.get("/guide")
 @app.get("/docs")
 def guide_alias():
@@ -599,9 +915,75 @@ def contact_alias():
     return RedirectResponse("/help#contact", status_code=301)
 
 
+# Pages search engines should index. Everything under /jobs, /s, /admin and the
+# account pages is private, so robots.txt keeps crawlers out of them.
+PUBLIC_PAGES = ["/", "/help", "/help/bn", "/samples", "/pricing", "/about", "/publications",
+                "/terms", "/privacy"]
+
+
+@app.get("/robots.txt")
+def robots():
+    body = ("User-agent: *\n"
+            "Allow: /\n"
+            "Disallow: /jobs\n"
+            "Disallow: /s/\n"
+            "Disallow: /admin\n"
+            "Disallow: /account\n"
+            "Disallow: /projects\n"
+            "Disallow: /api/\n"
+            "Disallow: /login\n"
+            "Disallow: /signup\n"
+            "Disallow: /forgot\n"
+            "Disallow: /reset\n"
+            "Disallow: /verify\n"
+            f"\nSitemap: {PUBLIC_URL}/sitemap.xml\n")
+    return Response(body, media_type="text/plain")
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    today = now().date().isoformat()
+    urls = "".join(
+        f"<url><loc>{PUBLIC_URL}{path}</loc><lastmod>{today}</lastmod>"
+        f"<changefreq>weekly</changefreq><priority>{'1.0' if path == '/' else '0.7'}</priority></url>"
+        for path in PUBLIC_PAGES)
+    body = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + "</urlset>")
+    return Response(body, media_type="application/xml")
+
+
 @app.get("/signup", response_class=HTMLResponse)
 def signup_form(request: Request):
     return render(request, "auth.html", mode="signup")
+
+
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def verification_required(st=None) -> bool:
+    """Whether a confirmed address is needed before the first run. "auto" = yes once mail works."""
+    v = ((st or settings()).get("require_verified_email") or "auto").strip().lower()
+    return mail_enabled() if v == "auto" else v in ("1", "true", "yes")
+
+
+def needs_verification(user, st=None) -> bool:
+    return bool(user) and not user["email_verified"] and verification_required(st)
+
+
+def send_verify_mail(uid: int, email: str, name: str = "") -> bool:
+    """Send the address-confirmation link. Safe to call when email is off: it just does nothing."""
+    if not mail_enabled():
+        return False
+    link = f"{PUBLIC_URL}/verify?token={make_token(uid, 'verify', 72)}"
+    hello = f"Hello {name.split()[0]}," if name.strip() else "Hello,"
+    text = (f"{hello}\n\nConfirm your email address for MD Lab by opening this link:\n{link}\n\n"
+            "The link works for 3 days. If you did not create an MD Lab account, ignore this message.\n")
+    html = mail_page("Confirm your email address",
+                     [hello, "One click and your MD Lab account is ready to run simulations.",
+                      "The link works for 3 days. If you did not create the account, ignore this message."],
+                     ("Confirm my email", link))
+    ok, _ = send_mail(email, "Confirm your MD Lab email address", text, html)
+    return ok
 
 
 @app.post("/signup")
@@ -611,16 +993,23 @@ def signup(request: Request, csrf: str = Form(""), email: str = Form(...), name:
     if settings().get("registration_open") != "1":
         return render(request, "auth.html", mode="signup", error="Registration is closed right now.")
     email = email.strip().lower()
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(password) < 8:
+    if not EMAIL_RE.fullmatch(email) or len(password) < 8:
         return render(request, "auth.html", mode="signup", error="Use a valid email and a password of 8+ characters.")
+    if not rate_ok("signup", _client_hash(request), 5, 60):
+        return render(request, "auth.html", mode="signup",
+                      error="Several accounts have been created from this connection in the last hour. "
+                            "Please try again later, or write to " + CONTACT["email"] + ".")
+    verified = 0 if mail_enabled() else 1
     try:
         with db() as c:
-            uid = c.execute("INSERT INTO users(email,name,institution,pw_hash,created_at,last_login) "
-                            "VALUES(?,?,?,?,?,?) RETURNING id",
+            uid = c.execute("INSERT INTO users(email,name,institution,pw_hash,created_at,last_login,email_verified) "
+                            "VALUES(?,?,?,?,?,?,?) RETURNING id",
                             (email, name.strip()[:80], institution.strip()[:120], hash_pw(password), iso(),
-                             iso())).fetchone()[0]
+                             iso(), verified)).fetchone()[0]
     except IntegrityErrors:
         return render(request, "auth.html", mode="signup", error="An account with this email already exists.")
+    if not verified:
+        send_verify_mail(uid, email, name)
     resp = RedirectResponse("/dashboard", status_code=303)
     set_session(resp, {"uid": uid, "csrf": secrets.token_urlsafe(16)})
     return resp
@@ -631,13 +1020,24 @@ def login_form(request: Request, next: str = "/dashboard"):
     return render(request, "auth.html", mode="login", next=next)
 
 
+LOGIN_BLOCKED = ("Too many login attempts. Please wait 15 minutes and try again, "
+                 "or reset your password with the link below.")
+
+
 @app.post("/login")
-def login(request: Request, csrf: str = Form(""), email: str = Form(...), password: str = Form(...),
+def login(request: Request, csrf: str = Form(""), email: str = Form(""), password: str = Form(""),
           next: str = Form("/dashboard")):
     check_csrf(request, csrf)
+    email = email.strip().lower()
+    ip = _client_hash(request)
+    # Only failures are counted, so normal use is never slowed down.
+    if rate_count("login_ip", ip, 15) >= 12 or rate_count("login_email", email, 15) >= 6:
+        return render(request, "auth.html", mode="login", next=next, error=LOGIN_BLOCKED)
     with db() as c:
-        u = c.execute("SELECT * FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
+        u = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if not u or not check_pw(password, u["pw_hash"]):
+            rate_hit("login_ip", ip)
+            rate_hit("login_email", email)
             return render(request, "auth.html", mode="login", next=next, error="Wrong email or password.")
         if u["is_banned"]:
             return render(request, "auth.html", mode="login", next=next, error="This account is disabled.")
@@ -646,6 +1046,103 @@ def login(request: Request, csrf: str = Form(""), email: str = Form(...), passwo
     resp = RedirectResponse(dest, status_code=303)
     set_session(resp, {"uid": u["id"], "csrf": secrets.token_urlsafe(16)})
     return resp
+
+
+# ----------------------------------------------------------------------------
+# Forgotten password and email confirmation (both need a mail provider; without one
+# the pages say so and point at the contact address instead of failing silently)
+# ----------------------------------------------------------------------------
+RESET_SENT = ("If an account uses that address, a link to set a new password is on its way. "
+              "The link works for one hour. Check the spam folder too.")
+
+
+@app.get("/forgot", response_class=HTMLResponse)
+def forgot_form(request: Request):
+    return render(request, "auth.html", mode="forgot", mail_on=mail_enabled())
+
+
+@app.post("/forgot")
+def forgot(request: Request, csrf: str = Form(""), email: str = Form("")):
+    check_csrf(request, csrf)
+    email = email.strip().lower()
+    if not mail_enabled():
+        return render(request, "auth.html", mode="forgot", mail_on=False,
+                      error="Password reset by email is not switched on yet. Please write to "
+                            + CONTACT["email"] + " from the address on your account.")
+    if not EMAIL_RE.fullmatch(email):
+        return render(request, "auth.html", mode="forgot", mail_on=True, error="Please give a valid email address.")
+    # Same answer either way, so the page cannot be used to find out who has an account.
+    if rate_ok("forgot_ip", _client_hash(request), 5, 60) and rate_ok("forgot_email", email, 3, 60):
+        with db() as c:
+            u = c.execute("SELECT id, name FROM users WHERE email=? AND COALESCE(is_banned,0)=0", (email,)).fetchone()
+        if u:
+            link = f"{PUBLIC_URL}/reset?token={make_token(u['id'], 'reset', 1)}"
+            text = ("Someone asked to set a new password for your MD Lab account.\n\n"
+                    f"Open this link within one hour to choose a new one:\n{link}\n\n"
+                    "If it was not you, nothing has changed and you can ignore this message.\n")
+            send_mail(email, "Set a new MD Lab password", text,
+                      mail_page("Set a new password",
+                                ["Someone asked to set a new password for your MD Lab account.",
+                                 "The link works for one hour.",
+                                 "If it was not you, nothing has changed and you can ignore this message."],
+                                ("Choose a new password", link)))
+    return render(request, "auth.html", mode="forgot", mail_on=True, sent=RESET_SENT)
+
+
+@app.get("/reset", response_class=HTMLResponse)
+def reset_form(request: Request, token: str = ""):
+    return render(request, "auth.html", mode="reset", token=token)
+
+
+@app.post("/reset")
+def reset(request: Request, csrf: str = Form(""), token: str = Form(""), password: str = Form(""),
+          confirm: str = Form("")):
+    check_csrf(request, csrf)
+    if len(password) < 8:
+        return render(request, "auth.html", mode="reset", token=token,
+                      error="The new password needs at least 8 characters.")
+    if password != confirm:
+        return render(request, "auth.html", mode="reset", token=token, error="The two passwords are different.")
+    uid = use_token(token, "reset")
+    if not uid:
+        return render(request, "auth.html", mode="reset", token="",
+                      error="This link has expired or has already been used. Please ask for a new one.")
+    with db(write=True) as c:
+        c.execute("UPDATE users SET pw_hash=?, email_verified=1 WHERE id=?", (hash_pw(password), uid))
+    resp = RedirectResponse("/dashboard", status_code=303)
+    set_session(resp, {"uid": uid, "csrf": secrets.token_urlsafe(16)})
+    return resp
+
+
+@app.get("/verify", response_class=HTMLResponse)
+def verify_email(request: Request, token: str = ""):
+    uid = use_token(token, "verify")
+    if not uid:
+        return render(request, "message.html", title="Link expired",
+                      message="This confirmation link has expired or has already been used. "
+                              "Log in and ask for a new one from your dashboard.")
+    with db(write=True) as c:
+        c.execute("UPDATE users SET email_verified=1 WHERE id=?", (uid,))
+    resp = render(request, "message.html", title="Email confirmed",
+                  message="Thank you. Your address is confirmed, so you can submit simulations now.")
+    if not session(request).get("uid"):
+        set_session(resp, {"uid": uid, "csrf": secrets.token_urlsafe(16)})
+    return resp
+
+
+@app.post("/verify/resend")
+def verify_resend(request: Request, csrf: str = Form("")):
+    u = require_user(request)
+    check_csrf(request, csrf)
+    if not rate_ok("verify_resend", str(u["id"]), 3, 60):
+        return render(request, "message.html", title="Please wait",
+                      message="Three confirmation emails have gone out in the last hour. "
+                              "Please look in the spam folder before asking for another.")
+    sent = send_verify_mail(u["id"], u["email"], u["name"] or "")
+    return render(request, "message.html", title="Confirmation email sent" if sent else "Email is not switched on",
+                  message=(f"A new link is on its way to {u['email']}. It works for 3 days."
+                           if sent else "Email sending is not configured yet, so nothing was sent. "
+                                        "Please write to " + CONTACT["email"] + "."))
 
 
 @app.post("/logout")
@@ -749,7 +1246,7 @@ def submit_form(request: Request, project: str = ""):
         projects = c.execute("SELECT id, name FROM projects WHERE user_id=? AND status!='archived' ORDER BY updated_at DESC",
                              (u["id"],)).fetchall()
     return render(request, "submit.html", choices=FORM_CHOICES, quota=quota_info(u["id"]), projects=projects,
-                  form={"name": "my-simulation", "project_id": project})
+                  engines=engine_availability(), form={"name": "my-simulation", "project_id": project})
 
 
 def _num(v, lo, hi, name):
@@ -762,10 +1259,20 @@ def _num(v, lo, hi, name):
     return x
 
 
+RCSB_MAX_BYTES = 30 * 1024 * 1024
+
+
 def fetch_rcsb(pdb_id: str) -> bytes:
+    """One entry from RCSB, with a size cap so a huge entry cannot fill the server's memory."""
     url = f"https://files.rcsb.org/download/{pdb_id.upper()}.pdb"
-    with urllib.request.urlopen(url, timeout=30) as r:
-        return r.read()
+    req = urllib.request.Request(url, headers={"User-Agent": "MD-Lab/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read(RCSB_MAX_BYTES + 1)
+    if len(data) > RCSB_MAX_BYTES:
+        raise ValueError("That PDB entry is larger than this server accepts.")
+    if len(data) < 200:
+        raise ValueError("RCSB returned an empty file for this ID.")
+    return data
 
 
 @app.post("/submit")
@@ -788,14 +1295,12 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
         projects = c.execute("SELECT id, name FROM projects WHERE user_id=? AND status!='archived' ORDER BY updated_at DESC",
                              (u["id"],)).fetchall()
     pid = int(project_id) if project_id.isdigit() and any(r["id"] == int(project_id) for r in projects) else None
-    max_mb = float(st["max_upload_mb"])
-    if MAX_BODY_MB:
-        max_mb = min(max_mb, MAX_BODY_MB)
+    max_mb = upload_cap_mb(st)
     max_bytes = int(max_mb * 1024 * 1024)
 
     def fail(msg):
         return render(request, "submit.html", choices=FORM_CHOICES, quota=q, error=msg, form=locals_form,
-                      projects=projects)
+                      projects=projects, engines=engine_availability())
 
     locals_form = {"name": name, "pdb_id": pdb_id, "prod_ns": prod_ns, "system_type": system_type,
                    "ligand_smiles": ligand_smiles[:400], "project_id": str(pid or "")}
@@ -804,6 +1309,11 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
             raise ValueError("Unknown system type")
         if engine not in ("openmm", "gromacs"):
             raise ValueError("Unknown engine")
+        if not engine_availability().get(engine, {}).get("offered"):
+            raise ValueError(f"{dict(FORM_CHOICES['engine'])[engine]} is not available yet: no "
+                             f"{dict(FORM_CHOICES['engine'])[engine]} machine is connected, so this run would wait "
+                             f"in the queue for nothing. Please choose "
+                             f"{'OpenMM' if engine == 'gromacs' else 'GROMACS'} instead.")
         if engine == "gromacs":
             if system_type != "protein":
                 raise ValueError("GROMACS runs protein-only systems for now. Choose OpenMM for protein-ligand.")
@@ -831,6 +1341,17 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
         }
     except ValueError as e:
         return fail(str(e))
+    if needs_verification(u, st):
+        return fail("Please confirm your email address first. The confirmation link was sent to "
+                    f"{u['email']}; you can ask for a new one from your dashboard.")
+    per_hour = int(_setting_num(st, "max_jobs_per_hour", 6)) or 6
+    if not rate_ok("submit", str(u["id"]), per_hour, 60):
+        return fail(f"You have submitted {per_hour} simulations in the last hour, which is the limit for one "
+                    "account. Please try again later.")
+    store = storage_state()
+    if store["full"]:
+        return fail("Result storage is full right now, so new runs are paused for a short while. "
+                    f"Please try again later, or write to {CONTACT['email']}.")
     if q["active"] >= q["max_active"]:
         return fail(f"You already have {q['active']} job(s) waiting or running. Please wait for one to finish.")
     if q["used_ns"] + params["prod_ns"] > q["monthly_ns"]:
@@ -960,9 +1481,9 @@ PLOTS = [("rmsd.png", "Backbone RMSD"), ("rmsf.png", "RMSF"), ("rg.png", "Radius
          ("density.png", "Density")]
 
 
-@app.get("/jobs/{jid}", response_class=HTMLResponse)
-def job_page(request: Request, jid: str):
-    u, j = get_job(request, jid)
+def job_view(j, base: str):
+    """Everything job.html needs, for the owner's page and for a shared link alike."""
+    jid = j["id"]
     files = flist(f"jobs/{jid}/results")
     summary = {}
     if "summary.json" in files:
@@ -987,9 +1508,16 @@ def job_page(request: Request, jid: str):
     with db() as c:
         pos = queue_position(c, j)
     structures = [s for s in STRUCTURES if s[0] in files]
-    return render(request, "job.html", job=j, params=json.loads(j["params"]), files=files,
-                  figures=figure_downloads(figures, files), groups=groups, summary=summary, queue_pos=pos,
-                  structures=structures, image_formats=IMAGE_FORMATS, data_formats=DATA_FORMATS)
+    return dict(job=j, params=json.loads(j["params"]), files=files,
+                figures=figure_downloads(figures, files), groups=groups, summary=summary, queue_pos=pos,
+                structures=structures, image_formats=IMAGE_FORMATS, data_formats=DATA_FORMATS,
+                base=base, engines=engine_availability())
+
+
+@app.get("/jobs/{jid}", response_class=HTMLResponse)
+def job_page(request: Request, jid: str):
+    u, j = get_job(request, jid)
+    return render(request, "job.html", shared=False, **job_view(j, f"/jobs/{jid}"))
 
 
 @app.get("/api/jobs/{jid}/status")
@@ -1030,9 +1558,7 @@ def job_file(request: Request, jid: str, fname: str):
     return send_bytes(data, fname, download=not fname.endswith((".png", ".pdf")))
 
 
-@app.get("/jobs/{jid}/download")
-def job_zip(request: Request, jid: str):
-    get_job(request, jid)
+def results_zip(jid: str) -> bytes:
     names = flist(f"jobs/{jid}/results")
     if not names:
         raise HTTPException(404)
@@ -1040,7 +1566,13 @@ def job_zip(request: Request, jid: str):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for nm in names:
             z.writestr(f"mdlab_{jid}/{nm}", fget(f"jobs/{jid}/results/{nm}") or b"")
-    return send_bytes(buf.getvalue(), f"mdlab_{jid}.zip")
+    return buf.getvalue()
+
+
+@app.get("/jobs/{jid}/download")
+def job_zip(request: Request, jid: str):
+    get_job(request, jid)
+    return send_bytes(results_zip(jid), f"mdlab_{jid}.zip")
 
 
 # ----------------------------------------------------------------------------
@@ -1076,7 +1608,9 @@ LEARN = {
     "volume": ("volume", "box volume"), "ligand_rmsd": ("ligand-rmsd", "ligand RMSD"),
     "ligand_distance": ("ligand-distance", "ligand distance"), "ligand_contacts": ("ligand-contacts", "binding residues"),
     "ligand_hbonds": ("ligand-hbonds", "ligand H-bonds"), "ligand_sasa": ("ligand-sasa", "ligand SASA"),
-    "mmgbsa": ("mmgbsa", "MM-GBSA"),
+    "mmgbsa": ("mmgbsa", "MM-GBSA"), "convergence": ("convergence", "convergence"),
+    "interactions": ("interactions", "the interaction fingerprint"),
+    "residue_energy": ("residue-energy", "per-residue energies"),
 }
 
 
@@ -1087,7 +1621,7 @@ def figure_downloads(figures, names):
     for f in figures:
         stem = f["file"].rsplit(".", 1)[0]
         imgs = [(k, lab) for k, lab in IMAGE_FORMATS
-                if (k in ("png", "jpg", "tiff") and f["file"] in names) or f"{stem}.{k}" in names]
+                if (k in ("png", "jpg", "tiff", "eps") and f["file"] in names) or f"{stem}.{k}" in names]
         data = []
         if f.get("data") and f["data"] in names:
             dstem = f["data"].rsplit(".", 1)[0]
@@ -1156,7 +1690,11 @@ def table_to_xlsx(rows, sheet):
     return buf.getvalue()
 
 
+EPS_MAX_SIDE = 1600   # an EPS holds the image uncompressed, so cap it to keep the download sane
+
+
 def png_to(raw: bytes, fmt: str) -> bytes:
+    """Make a JPG, TIFF or EPS from the stored 300 dpi PNG, so those copies need no storage."""
     from PIL import Image
     im = Image.open(io.BytesIO(raw))
     dpi = tuple(int(round(d)) for d in im.info.get("dpi", (300, 300)))
@@ -1170,6 +1708,11 @@ def png_to(raw: bytes, fmt: str) -> bytes:
     buf = io.BytesIO()
     if fmt == "jpg":
         im.save(buf, "JPEG", quality=95, subsampling=0, dpi=dpi)
+    elif fmt == "eps":
+        if max(im.size) > EPS_MAX_SIDE:
+            scale = EPS_MAX_SIDE / max(im.size)
+            im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+        im.save(buf, "EPS")
     else:
         im.save(buf, "TIFF", compression="tiff_lzw", dpi=dpi)
     return buf.getvalue()
@@ -1179,11 +1722,13 @@ def export_one(get, stem: str, fmt: str, title: str = ""):
     """get(name) -> bytes or None. Returns (bytes, filename) or raises HTTPException."""
     if fmt not in EXPORT_FMTS or not SAFE_NAME.match(stem):
         raise HTTPException(404)
-    if fmt in ("png", "pdf", "svg", "eps", "csv"):
+    if fmt in ("png", "pdf", "svg", "csv"):
         data = get(f"{stem}.{fmt}")
-    elif fmt in ("jpg", "tiff"):
-        raw = get(f"{stem}.png")
-        data = png_to(raw, fmt) if raw else None
+    elif fmt in ("jpg", "tiff", "eps"):
+        data = get(f"{stem}.{fmt}") if fmt == "eps" else None   # older runs still have a stored EPS
+        if data is None:
+            raw = get(f"{stem}.png")
+            data = png_to(raw, fmt) if raw else None
     else:
         raw = get(f"{stem}.csv")
         if raw is None:
@@ -1247,24 +1792,366 @@ def _job_figures(jid, files):
         return []
 
 
+def job_export_bytes(jid: str, fname: str):
+    stem, fmt = _split_export(fname)
+    titles = {f["file"].rsplit(".", 1)[0]: f.get("title", "") for f in _job_figures(jid, set(flist(f"jobs/{jid}/results")))}
+    return export_one(lambda n: fget(f"jobs/{jid}/results/{n}"), stem, fmt, titles.get(stem, ""))
+
+
+def job_export_all_bytes(jid: str, fmt: str):
+    fmt = fmt.lower().removesuffix(".zip")
+    if fmt not in EXPORT_FMTS:
+        raise HTTPException(404)
+    files = set(flist(f"jobs/{jid}/results"))
+    data = export_zip(lambda n: fget(f"jobs/{jid}/results/{n}"), _job_figures(jid, files), fmt, f"mdlab_{jid}_{fmt}")
+    return data, f"mdlab_{jid}_{fmt}.zip"
+
+
 @app.get("/jobs/{jid}/export/{fname}")
 def job_export(request: Request, jid: str, fname: str):
     get_job(request, jid)
-    stem, fmt = _split_export(fname)
-    titles = {f["file"].rsplit(".", 1)[0]: f.get("title", "") for f in _job_figures(jid, set(flist(f"jobs/{jid}/results")))}
-    data, name = export_one(lambda n: fget(f"jobs/{jid}/results/{n}"), stem, fmt, titles.get(stem, ""))
+    data, name = job_export_bytes(jid, fname)
     return send_bytes(data, name)
 
 
 @app.get("/jobs/{jid}/export-all/{fmt}")
 def job_export_all(request: Request, jid: str, fmt: str):
     get_job(request, jid)
-    fmt = fmt.lower().removesuffix(".zip")
-    if fmt not in EXPORT_FMTS:
+    data, name = job_export_all_bytes(jid, fmt)
+    return send_bytes(data, name)
+
+
+# ----------------------------------------------------------------------------
+# Read-only share links: /s/{token} shows one finished run to anyone with the link
+# ----------------------------------------------------------------------------
+@app.post("/jobs/{jid}/share")
+def job_share(request: Request, jid: str, csrf: str = Form("")):
+    u, j = get_job(request, jid)
+    check_csrf(request, csrf)
+    with db(write=True) as c:
+        if j["share_token"]:
+            c.execute("UPDATE jobs SET share_token=NULL WHERE id=?", (jid,))
+        else:
+            c.execute("UPDATE jobs SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), jid))
+    return RedirectResponse(f"/jobs/{jid}#share", status_code=303)
+
+
+def shared_job(token: str):
+    if not token or len(token) > 80 or not re.fullmatch(r"[\w\-]+", token):
         raise HTTPException(404)
-    files = set(flist(f"jobs/{jid}/results"))
-    data = export_zip(lambda n: fget(f"jobs/{jid}/results/{n}"), _job_figures(jid, files), fmt, f"mdlab_{jid}_{fmt}")
-    return send_bytes(data, f"mdlab_{jid}_{fmt}.zip")
+    with db() as c:
+        j = c.execute("SELECT * FROM jobs WHERE share_token=?", (token,)).fetchone()
+    if not j:
+        raise HTTPException(404)
+    return j
+
+
+@app.get("/s/{token}", response_class=HTMLResponse)
+def shared_page(request: Request, token: str):
+    j = shared_job(token)
+    return render(request, "job.html", shared=True, **job_view(j, f"/s/{token}"))
+
+
+@app.get("/s/{token}/files/{fname}")
+def shared_file(token: str, fname: str):
+    j = shared_job(token)
+    if not SAFE_NAME.match(fname):
+        raise HTTPException(404)
+    data = fget(f"jobs/{j['id']}/results/{fname}")
+    if data is None:
+        raise HTTPException(404)
+    return send_bytes(data, fname, download=not fname.endswith((".png", ".pdf")))
+
+
+@app.get("/s/{token}/download")
+def shared_zip(token: str):
+    j = shared_job(token)
+    return send_bytes(results_zip(j["id"]), f"mdlab_{j['id']}.zip")
+
+
+@app.get("/s/{token}/export/{fname}")
+def shared_export(token: str, fname: str):
+    j = shared_job(token)
+    return send_bytes(*job_export_bytes(j["id"], fname))
+
+
+@app.get("/s/{token}/export-all/{fmt}")
+def shared_export_all(token: str, fmt: str):
+    j = shared_job(token)
+    data, name = job_export_all_bytes(j["id"], fmt)
+    return send_bytes(data, name)
+
+
+@app.get("/s/{token}/inputs.zip")
+def shared_inputs(token: str):
+    j = shared_job(token)
+    return send_bytes(inputs_zip(j), f"mdlab_{j['id']}_inputs.zip")
+
+
+# ----------------------------------------------------------------------------
+# Input files and a ready-to-run script, so a run can be repeated anywhere
+# ----------------------------------------------------------------------------
+RUN_SCRIPT = '''"""Reproduce MD Lab job {jid} with OpenMM on your own machine.
+
+MD Lab ran exactly these steps: prepare -> minimise -> NVT (restrained)
+-> NPT (restraints tapered) -> production.
+
+Needs: openmm, pdbfixer, and for a ligand also openmmforcefields + openff-toolkit.
+    conda install -c conda-forge openmm pdbfixer openmmforcefields openff-toolkit
+Run:
+    python run_openmm.py
+"""
+import os
+import sys
+from openmm import app, unit as u
+import openmm as mm
+from pdbfixer import PDBFixer
+
+PROTEIN = "{protein}"
+LIGAND = {ligand!r}          # None for a protein-only run
+FORCEFIELD = "{ff_xml}"
+WATER_XML = "{water_xml}"
+WATER_BOX = "{water_box}"
+PADDING_NM = {padding_nm}
+IONIC_STRENGTH_M = {ionic}
+PH = {ph}
+TEMPERATURE_K = {temp}
+PRESSURE_BAR = {pressure}
+TIMESTEP_FS = {dt}
+MIN_STEPS = {min_steps}
+EQUIL_NS = {equil_ns}
+PROD_NS = {prod_ns}
+SAVE_PS = {save_ps}
+RESTRAINT_K = {restraint_k}   # kcal/mol/A^2 on solute heavy atoms
+LIGAND_FF = "{ligand_ff}"
+SEED = {seed}                 # 0 = random
+
+# ---- 1. prepare: fix the protein, add hydrogens at this pH
+fixer = PDBFixer(filename=PROTEIN)
+fixer.findMissingResidues()
+fixer.findNonstandardResidues()
+fixer.replaceNonstandardResidues()
+fixer.removeHeterogens(keepWater=False)
+fixer.findMissingAtoms()
+fixer.addMissingAtoms()
+fixer.addMissingHydrogens(PH)
+top, pos = fixer.topology, fixer.positions
+
+ligand_mol = None
+if LIGAND:
+    from openff.toolkit import Molecule
+    ligand_mol = Molecule.from_file(LIGAND)
+    ligand_mol.generate_conformers(n_conformers=1)
+
+ff = app.ForceField(FORCEFIELD, WATER_XML)
+if ligand_mol is not None:
+    if LIGAND_FF.startswith("gaff"):
+        from openmmforcefields.generators import GAFFTemplateGenerator as Gen
+    else:
+        from openmmforcefields.generators import SMIRNOFFTemplateGenerator as Gen
+    ff.registerTemplateGenerator(Gen(molecules=[ligand_mol], forcefield=LIGAND_FF).generator)
+
+modeller = app.Modeller(top, pos)
+if ligand_mol is not None:
+    lig_top = ligand_mol.to_topology().to_openmm()
+    lig_pos = ligand_mol.conformers[0].to_openmm()
+    modeller.add(lig_top, lig_pos)
+modeller.addSolvent(ff, model=WATER_BOX, padding=PADDING_NM * u.nanometer,
+                    ionicStrength=IONIC_STRENGTH_M * u.molar, neutralize=True)
+app.PDBFile.writeFile(modeller.topology, modeller.positions, open("solvated.pdb", "w"))
+print("Solvated system:", modeller.topology.getNumAtoms(), "atoms")
+
+# ---- 2. system, with restraints on solute heavy atoms for the equilibration
+hmass = 4.0 if TIMESTEP_FS > 2.5 else 1.0
+system = ff.createSystem(modeller.topology, nonbondedMethod=app.PME,
+                         nonbondedCutoff=1.0 * u.nanometer, constraints=app.HBonds,
+                         rigidWater=True, hydrogenMass=hmass * u.amu)
+
+solvent = {{"HOH", "WAT", "TIP3", "SOL", "NA", "CL", "K", "MG", "ZN", "NA+", "CL-"}}
+atoms = list(modeller.topology.atoms())
+solute = [a.index for a in atoms if a.residue.name not in solvent]
+heavy = [a.index for a in atoms
+         if a.residue.name not in solvent and a.element is not None and a.element.symbol != "H"]
+
+restraint = mm.CustomExternalForce("k_rest*periodicdistance(x, y, z, x0, y0, z0)^2")
+restraint.addGlobalParameter("k_rest", RESTRAINT_K * 418.4)   # kcal/mol/A^2 -> kJ/mol/nm^2
+for name in ("x0", "y0", "z0"):
+    restraint.addPerParticleParameter(name)
+for i in heavy:
+    restraint.addParticle(i, modeller.positions[i].value_in_unit(u.nanometer))
+system.addForce(restraint)
+
+barostat = mm.MonteCarloBarostat(PRESSURE_BAR * u.bar, TEMPERATURE_K * u.kelvin, 25)
+system.addForce(barostat)
+
+integrator = mm.LangevinMiddleIntegrator(TEMPERATURE_K * u.kelvin, 1.0 / u.picosecond,
+                                         TIMESTEP_FS * u.femtoseconds)
+seed = SEED or int.from_bytes(os.urandom(3), "little")
+integrator.setRandomNumberSeed(seed)
+print("Random seed", seed)
+sim = app.Simulation(modeller.topology, system, integrator)
+sim.context.setPositions(modeller.positions)
+
+# ---- 3. minimise
+print("Minimising")
+sim.minimizeEnergy(maxIterations=MIN_STEPS)
+
+steps_per_ns = int(round(1e6 / TIMESTEP_FS))
+save_every = max(1, int(round(SAVE_PS * 1000 / TIMESTEP_FS)))
+equil_steps = int(EQUIL_NS * steps_per_ns)
+
+# ---- 4. NVT with restraints, then NPT with the restraints tapered to zero
+sim.context.setVelocitiesToTemperature(TEMPERATURE_K * u.kelvin, seed)
+barostat.setFrequency(0)                     # 0 turns the barostat off, so this half is NVT
+sim.context.reinitialize(preserveState=True)
+print("NVT equilibration")
+sim.step(equil_steps // 2)
+
+print("NPT equilibration, restraints tapering to zero")
+barostat.setFrequency(25)
+sim.context.reinitialize(preserveState=True)
+npt_steps = equil_steps - equil_steps // 2
+for frac in (1.0, 0.5, 0.1, 0.0):
+    sim.context.setParameter("k_rest", RESTRAINT_K * 418.4 * frac)
+    sim.step(max(1, npt_steps // 4))
+sim.context.setParameter("k_rest", 0.0)
+
+# ---- 5. production. Water and ions are left out of the trajectory, as MD Lab does.
+app.PDBFile.writeFile(modeller.topology, modeller.positions, open("topology_full.pdb", "w"))
+sim.currentStep = 0
+try:
+    sim.reporters.append(app.XTCReporter("trajectory_solute.xtc", save_every, atomSubset=solute))
+except (AttributeError, TypeError):
+    sim.reporters.append(app.DCDReporter("trajectory.dcd", save_every))
+sim.reporters.append(app.StateDataReporter("production_log.csv", save_every, step=True, time=True,
+                                           potentialEnergy=True, kineticEnergy=True, totalEnergy=True,
+                                           temperature=True, volume=True, density=True, speed=True))
+sim.reporters.append(app.StateDataReporter(sys.stdout, save_every * 10, step=True, temperature=True, speed=True))
+print(f"Production {{PROD_NS}} ns")
+sim.step(int(PROD_NS * steps_per_ns))
+
+state = sim.context.getState(getPositions=True, enforcePeriodicBox=True)
+app.PDBFile.writeFile(sim.topology, state.getPositions(), open("final_system.pdb", "w"))
+print("Done: trajectory, production_log.csv, final_system.pdb")
+'''
+
+MDP_NOTE = """These are GROMACS .mdp files that match the protocol MD Lab ran with OpenMM
+(same temperature, pressure, time step, cut-off and run lengths). The force
+field and the solvated box are not included: build those with pdb2gmx and
+editconf/solvate/genion, using the force field named in parameters.txt.
+"""
+
+
+def run_script(j) -> str:
+    p = json.loads(j["params"])
+    files = flist(f"jobs/{j['id']}/input")
+    protein = next((f for f in files if f.startswith("protein")), "protein.pdb")
+    ligand = next((f for f in files if f.startswith("ligand") and not f.endswith(".smi")), None)
+    ff = p.get("forcefield", "amber14")
+    water = p.get("water", "tip3p")
+    ff_xml = {"amber14": "amber14-all.xml", "amber19": "amber19-all.xml", "charmm36": "charmm36.xml"}.get(ff, "amber14-all.xml")
+    if ff == "charmm36":
+        water_xml = {"tip3p": "charmm36/water.xml", "spce": "charmm36/spce.xml"}.get(water, "charmm36/water.xml")
+    else:
+        water_xml = f"{ff}/{water}.xml"
+    water_box = {"tip3p": "tip3p", "tip3pfb": "tip3p", "spce": "spce", "opc": "tip4pew"}.get(water, "tip3p")
+    return RUN_SCRIPT.format(
+        jid=j["id"], protein=protein, ligand=ligand, ff_xml=ff_xml, water_xml=water_xml, water_box=water_box,
+        padding_nm=p.get("padding_nm", 1.0), ionic=p.get("ionic_strength_M", 0.15), ph=p.get("ph", 7.0),
+        temp=p.get("temperature_K", 300.0), pressure=p.get("pressure_bar", 1.0), dt=p.get("timestep_fs", 2.0),
+        min_steps=p.get("min_steps", 5000), equil_ns=p.get("equil_ns", 0.2), prod_ns=p.get("prod_ns", 10.0),
+        save_ps=p.get("save_ps", 10.0), restraint_k=p.get("restraint_k", 10.0),
+        ligand_ff=p.get("ligand_ff", "openff-2.1.0"), seed=p.get("seed", 0))
+
+
+def mdp_files(j) -> dict:
+    """GROMACS .mdp files with the same protocol, for anyone who works in GROMACS."""
+    p = json.loads(j["params"])
+    dt_ps = p.get("timestep_fs", 2.0) / 1000.0
+    T = p.get("temperature_K", 300.0)
+    P = p.get("pressure_bar", 1.0)
+    nst_out = max(1, int(p.get("save_ps", 10.0) / dt_ps))
+    equil_steps = max(1, int(p.get("equil_ns", 0.2) / 2 * 1000 / dt_ps))
+    prod_steps = max(1, int(p.get("prod_ns", 10.0) * 1000 / dt_ps))
+    common = (f"integrator               = md\n"
+              f"dt                      = {dt_ps}\n"
+              f"cutoff-scheme           = Verlet\n"
+              f"coulombtype             = PME\n"
+              f"rcoulomb                = 1.0\n"
+              f"rvdw                    = 1.0\n"
+              f"DispCorr                = EnerPres\n"
+              f"constraints             = h-bonds\n"
+              f"constraint-algorithm    = LINCS\n"
+              f"tcoupl                  = V-rescale\n"
+              f"tc-grps                 = System\n"
+              f"tau-t                   = 1.0\n"
+              f"ref-t                   = {T}\n")
+    out = {}
+    out["em.mdp"] = ("integrator              = steep\n"
+                     f"nsteps                  = {p.get('min_steps', 5000)}\n"
+                     "emtol                   = 1000.0\n"
+                     "emstep                  = 0.01\n"
+                     "cutoff-scheme           = Verlet\n"
+                     "coulombtype             = PME\n"
+                     "rcoulomb                = 1.0\n"
+                     "rvdw                    = 1.0\n")
+    out["nvt.mdp"] = (common + f"nsteps                  = {equil_steps}\n"
+                      "pcoupl                  = no\n"
+                      "gen-vel                 = yes\n"
+                      f"gen-temp                = {T}\n"
+                      "define                  = -DPOSRES\n"
+                      f"nstxout-compressed      = {nst_out}\n")
+    out["npt.mdp"] = (common + f"nsteps                  = {equil_steps}\n"
+                      "pcoupl                  = C-rescale\n"
+                      "pcoupltype              = isotropic\n"
+                      "tau-p                   = 2.0\n"
+                      f"ref-p                   = {P}\n"
+                      "compressibility         = 4.5e-5\n"
+                      "gen-vel                 = no\n"
+                      "define                  = -DPOSRES\n"
+                      f"nstxout-compressed      = {nst_out}\n")
+    out["md.mdp"] = (common + f"nsteps                  = {prod_steps}\n"
+                     "pcoupl                  = Parrinello-Rahman\n"
+                     "pcoupltype              = isotropic\n"
+                     "tau-p                   = 2.0\n"
+                     f"ref-p                   = {P}\n"
+                     "compressibility         = 4.5e-5\n"
+                     "gen-vel                 = no\n"
+                     f"nstxout-compressed      = {nst_out}\n"
+                     f"nstenergy               = {nst_out}\n"
+                     f"nstlog                  = {nst_out}\n")
+    return out
+
+
+def params_text(j) -> str:
+    p = json.loads(j["params"])
+    lines = [f"MD Lab job {j['id']}", f"Name: {j['name']}", f"Engine: {j['engine']}",
+             f"System: {j['system_type']}", f"Submitted: {j['created_at']}", "", "Parameters:"]
+    for k in sorted(p):
+        lines.append(f"  {k} = {p[k]}")
+    lines += ["", f"Reproduce with: python run_openmm.py (see run_openmm.py for the package list)",
+              f"MD Lab: {PUBLIC_URL}"]
+    return "\n".join(lines) + "\n"
+
+
+def inputs_zip(j) -> bytes:
+    jid = j["id"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for nm in flist(f"jobs/{jid}/input"):
+            z.writestr(f"mdlab_{jid}_inputs/{nm}", fget(f"jobs/{jid}/input/{nm}") or b"")
+        z.writestr(f"mdlab_{jid}_inputs/parameters.txt", params_text(j))
+        z.writestr(f"mdlab_{jid}_inputs/run_openmm.py", run_script(j))
+        for nm, text in mdp_files(j).items():
+            z.writestr(f"mdlab_{jid}_inputs/gromacs/{nm}", text)
+        z.writestr(f"mdlab_{jid}_inputs/gromacs/README.txt", MDP_NOTE)
+    return buf.getvalue()
+
+
+@app.get("/jobs/{jid}/inputs.zip")
+def job_inputs(request: Request, jid: str):
+    u, j = get_job(request, jid)
+    return send_bytes(inputs_zip(j), f"mdlab_{jid}_inputs.zip")
 
 
 # ----------------------------------------------------------------------------
@@ -1340,8 +2227,12 @@ def admin(request: Request):
     cutoff = (now() - dt.timedelta(minutes=3)).isoformat()
     wk = [dict(w) | {"online": (w["last_seen"] or "") >= cutoff,
                      "caps": json.loads(w["capabilities"] or "{}")} for w in workers]
+    with db() as c:
+        mail_log = c.execute("SELECT * FROM mail_log ORDER BY created_at DESC LIMIT 15").fetchall()
+    mail = {"on": mail_enabled(), "via": "Resend" if RESEND_API_KEY else (SMTP_HOST or "nothing"),
+            "from": MAIL_FROM, "log": mail_log}
     return render(request, "admin.html", s=admin_stats(), jobs=jobs, users=users, workers=wk, payments=payments,
-                  pay_cfg=payment_config(), inquiries=inquiries)
+                  pay_cfg=payment_config(), inquiries=inquiries, store=storage_state(), mail=mail)
 
 
 @app.get("/api/admin/stats")
@@ -1353,7 +2244,12 @@ def admin_stats_api(request: Request):
 NUMERIC_SETTINGS = ["free_job_max_ns", "free_monthly_ns", "pack_ns", "pack_price_bdt", "first_purchase_discount_pct",
                     "max_prod_ns", "group_price_bdt", "group_ns", "group_members", "uni_price_bdt", "uni_ns", "uni_members",
                     "usd_bdt_rate",
-                    "max_active_jobs_per_user", "monthly_ns_per_user", "max_upload_mb", "max_atoms", "result_retention_days"]
+                    "max_active_jobs_per_user", "monthly_ns_per_user", "max_upload_mb", "max_atoms", "result_retention_days",
+                    "max_jobs_per_hour", "storage_cap_mb", "job_result_cap_mb", "trajectory_retention_days",
+                    "visit_retention_days"]
+# Settings that are a word or a switch rather than a number.
+CHOICE_SETTINGS = {"require_verified_email": ("auto", "1", "0"), "engines_offered": None}
+SWITCH_SETTINGS = ["notify_on_finish", "show_org_plans"]
 
 
 @app.post("/admin/settings")
@@ -1376,6 +2272,16 @@ async def admin_settings(request: Request):
     announcement = str(form.get("announcement", ""))
     vals["registration_open"] = "1" if registration_open == "1" else "0"
     vals["announcement"] = announcement.strip()[:300]
+    for k, allowed in CHOICE_SETTINGS.items():
+        if k not in form:
+            continue
+        v = str(form.get(k, "")).strip().lower()[:80]
+        if allowed and v not in allowed:
+            raise HTTPException(400, f"{k} must be one of {', '.join(allowed)}")
+        vals[k] = v
+    for k in SWITCH_SETTINGS:
+        if f"{k}__present" in form:
+            vals[k] = "1" if form.get(k) == "1" else "0"
     with db() as c:
         for k, v in vals.items():
             c.execute("UPDATE settings SET value=? WHERE key=?", (str(v), k))
@@ -2001,7 +2907,8 @@ COMPARE_METRICS = [
 COMPARE_SUMMARY = [("length_ns", "Length (ns)"), ("rmsd_mean_A", "Mean RMSD (Å)"), ("rg_mean_A", "Mean Rg (Å)"),
                    ("sasa_mean_A2", "Mean SASA (Å²)"), ("hbonds_mean", "Mean H-bonds"), ("rmsf_max_A", "Max RMSF (Å)"),
                    ("helix_pct", "Helix (%)"), ("ligand_rmsd_mean_A", "Mean ligand RMSD (Å)"),
-                   ("mmgbsa_dG_mean_kJmol", "MM/GBSA ΔG (kJ/mol)"), ("atoms_total", "Atoms")]
+                   ("mmgbsa_dG_mean_kJmol", "MM/GBSA ΔG (kJ/mol)"), ("rmsd_sem_A", "Error on mean RMSD (Å)"),
+                   ("rmsd_drift_A_per_ns", "RMSD drift (Å/ns)"), ("atoms_total", "Atoms")]
 SAMPLE_REF = "sample"
 
 
@@ -2104,16 +3011,17 @@ def compare_api(request: Request, jobs: str = "", metric: str = "rmsd", ref: str
 @app.get("/account", response_class=HTMLResponse)
 def account_page(request: Request, saved: str = ""):
     u = require_user(request)
-    return render(request, "account.html", saved=saved)
+    return render(request, "account.html", saved=saved, mail_on=mail_enabled())
 
 
 @app.post("/account")
-def account_save(request: Request, csrf: str = Form(""), name: str = Form(""), institution: str = Form("")):
+def account_save(request: Request, csrf: str = Form(""), name: str = Form(""), institution: str = Form(""),
+                 notify_email: str = Form("")):
     u = require_user(request)
     check_csrf(request, csrf)
     with db() as c:
-        c.execute("UPDATE users SET name=?, institution=? WHERE id=?",
-                  (name.strip()[:80], institution.strip()[:120], u["id"]))
+        c.execute("UPDATE users SET name=?, institution=?, notify_email=? WHERE id=?",
+                  (name.strip()[:80], institution.strip()[:120], 1 if notify_email else 0, u["id"]))
     return RedirectResponse("/account?saved=profile", status_code=303)
 
 
@@ -2294,7 +3202,12 @@ def admin_inquiry(request: Request, iid: int, csrf: str = Form(""), action: str 
 # ----------------------------------------------------------------------------
 def require_worker(request: Request):
     auth = request.headers.get("authorization", "")
-    if not WORKER_TOKEN or not hmac.compare_digest(auth, f"Bearer {WORKER_TOKEN}"):
+    # Every configured token is checked, so a new token can be rolled out before the old one is removed.
+    ok = False
+    for tok in WORKER_TOKENS:
+        if hmac.compare_digest(auth, f"Bearer {tok}"):
+            ok = True
+    if not ok:
         raise HTTPException(401, "bad worker token")
 
 
@@ -2411,7 +3324,17 @@ async def worker_finish(request: Request, jid: str, worker_id: str = Form(...), 
                     if nm == "log.txt":
                         log_tail = "".join(content.decode("utf-8", "replace").splitlines(True)[-30:])
     fdelete(f"uploads/{jid}")
+    # Keep one run from filling the whole database: above the cap the heavy trajectory goes,
+    # and the figures, tables and report stay.
+    size_mb = round(fsize(f"jobs/{jid}") / 1048576, 2)
+    cap_mb = _setting_num(settings(), "job_result_cap_mb")
+    trimmed = 0
+    if cap_mb > 0 and size_mb > cap_mb:
+        trim_job_files(jid)
+        trimmed = 1
+        size_mb = round(fsize(f"jobs/{jid}") / 1048576, 2)
     with db(write=True) as c:
+        c.execute("UPDATE jobs SET result_mb=?, trimmed=? WHERE id=?", (size_mb, trimmed, jid))
         j = c.execute("SELECT started_at FROM jobs WHERE id=?", (jid,)).fetchone()
         busy = 0.0
         if j and j["started_at"]:
@@ -2427,7 +3350,46 @@ async def worker_finish(request: Request, jid: str, worker_id: str = Form(...), 
             pj = c.execute("SELECT percent FROM jobs WHERE id=?", (jid,)).fetchone()
             done_frac = min(max(((pj["percent"] or 0) - 13) / 83.0, 0.0), 1.0)
             refund(c, jid, 1.0 - done_frac)
+    notify_job_finished(jid, status, error)
     return {"ok": True}
+
+
+def notify_job_finished(jid: str, status: str, error: str = ""):
+    """Tell the owner their run has ended. A 25 ns run can take hours, so nobody should have to watch
+    the page. Failures here are logged and ignored: the result itself is already saved."""
+    if status == "cancelled" or settings().get("notify_on_finish") != "1" or not mail_enabled():
+        return
+    try:
+        with db() as c:
+            r = c.execute("SELECT j.name, j.prod_ns, j.engine, u.email, u.name uname, u.notify_email "
+                          "FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.id=?", (jid,)).fetchone()
+        if not r or not r["notify_email"] or not r["email"]:
+            return
+        link = f"{PUBLIC_URL}/jobs/{jid}"
+        hello = f"Hello {(r['uname'] or '').split()[0]}," if (r["uname"] or "").strip() else "Hello,"
+        if status == "done":
+            subject = f"Your MD Lab run \"{r['name']}\" has finished"
+            lines = [hello,
+                     f"<b>{r['name']}</b> has finished: {r['prod_ns']:g} ns with "
+                     f"{'GROMACS' if r['engine'] == 'gromacs' else 'OpenMM'}.",
+                     "The figures, tables and the PDF report are on the results page.",
+                     "Please download what you need soon, because result files are cleared after a while."]
+            text = (f"{hello}\n\n{r['name']} has finished ({r['prod_ns']:g} ns).\n"
+                    f"Results, figures and the PDF report: {link}\n\n"
+                    "Please download what you need soon, because result files are cleared after a while.\n")
+        else:
+            subject = f"Your MD Lab run \"{r['name']}\" stopped"
+            lines = [hello, f"<b>{r['name']}</b> stopped before it finished.",
+                     f"Reason given by the machine: {(error or 'not recorded')[:300]}",
+                     "Any paid time has been returned to your balance. The log on the run's page shows more."]
+            text = (f"{hello}\n\n{r['name']} stopped before it finished.\n"
+                    f"Reason: {(error or 'not recorded')[:300]}\n\n"
+                    f"The log is on {link}. Any paid time has been returned to your balance.\n")
+        send_mail(r["email"], subject, text,
+                  mail_page("Your simulation has finished" if status == "done" else "Your simulation stopped",
+                            lines, ("Open the results" if status == "done" else "Open the run", link)))
+    except Exception:
+        pass
 
 
 @app.get("/healthz")

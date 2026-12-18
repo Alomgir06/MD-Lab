@@ -32,9 +32,9 @@
     <path d="M0 132 C 420 140, 820 112, 1100 96 S 1380 70, 1440 56 V140 H0z" fill="url(#hw1)"/></svg>
   <div class="wrap wrap-wide hero-grid">
     <div class="hero-copy">
-      <span class="eyebrow eyebrow-caps"><span class="pulse"></span> Molecular Dynamics <i>•</i> OpenMM <i>•</i> GROMACS</span>
-      <h1>Accelerate Your Molecular Research with <span class="grad-text">Intelligent Simulation.</span></h1>
-      <p class="lead">Run molecular dynamics of proteins and protein–ligand complexes and get publication-ready analysis, all in your browser. Nothing to install.</p>
+      <span class="eyebrow eyebrow-caps"><span class="pulse"></span> Molecular Dynamics <i>•</i> OpenMM <i>•</i> GPU</span>
+      <h1>Molecular dynamics in your browser, <span class="grad-text">free for students.</span></h1>
+      <p class="lead">Upload a structure, pick how long to run, and get the trajectory, 20+ analyses and a PDF report. No cluster, no installation, {{ settings.free_monthly_ns }} ns free every month.</p>
       <div class="ctas">
         <a class="btn primary big" href="{{ '/submit' if user else '/signup' }}">{{ icon('bolt', 18) }} Start Free Simulation {{ icon('arrow', 18) }}</a>
         <a class="btn ghost big" href="/samples">{{ icon('play', 18) }} Explore Sample Results</a>
@@ -50,7 +50,7 @@
 
 <div class="wrap wrap-wide">
   <div class="highlights reveal" aria-label="Platform highlights">
-    <div class="hl"><span class="hl-ico">{{ icon('gear', 26) }}</span><div><b>Supported engines</b><span>OpenMM · GROMACS</span></div></div>
+    <div class="hl"><span class="hl-ico">{{ icon('gear', 26) }}</span><div><b>Simulation engine</b><span>OpenMM on GPU</span></div></div>
     <div class="hl"><span class="hl-ico">{{ icon('nodes', 26) }}</span><div><b>Analysis methods</b><span>RMSD, RMSF, SASA, PCA, FEL and 20+ more</span></div></div>
     <div class="hl"><span class="hl-ico">{{ icon('gift', 26) }}</span><div><b>Free monthly allowance</b><span>{{ settings.free_monthly_ns }} ns, runs up to {{ settings.free_job_max_ns }} ns</span></div></div>
     <div class="hl"><span class="hl-ico">{{ icon('download', 26) }}</span><div><b>Export formats</b><span>PDB, CSV, Excel, PNG, SVG, PDF and more</span></div></div>
@@ -67,8 +67,8 @@
       <article class="b-card b-wide spot reveal">
         <div class="b-ico">{{ icon('atom', 26) }}</div>
         <div><h3>Molecular Dynamics Simulation</h3>
-          <p>OpenMM or GROMACS from one form, with preparation, equilibration and production done for you.</p>
-          <div class="chips"><span>OpenMM</span><span>GROMACS</span><span>AMBER ff14SB · ff19SB</span><span>CHARMM36</span><span>OPLS-AA</span></div></div>
+          <p>One form, with preparation, solvation, equilibration and production done for you.</p>
+          <div class="chips"><span>OpenMM</span><span>AMBER ff14SB · ff19SB</span><span>CHARMM36</span><span>OpenFF · GAFF ligands</span></div></div>
       </article>
       <article class="b-card spot reveal d1">
         <div class="b-ico c2">{{ icon('molecule', 26) }}</div>
@@ -164,7 +164,7 @@
       <div class="pl-step"><span class="pl-dot">{{ icon('play', 20) }}</span><b>Production Simulation</b><small>The free run that gets analysed.</small></div>
       <div class="pl-step"><span class="pl-dot">{{ icon('chart', 20) }}</span><b>Automated Analysis</b><small>20+ plots, tables and a PDF report.</small></div>
     </div>
-    <p class="center"><a class="text-link" href="/help#workflows">See the OpenMM and GROMACS workflows step by step →</a></p>
+    <p class="center"><a class="text-link" href="/help#workflows">See the whole workflow step by step →</a></p>
   </div>
 </section>
 
@@ -229,7 +229,7 @@
       <p class="sub">Widely used open-source tools on a documented protocol.</p></div>
     <div class="cred-grid">
       <div class="cred-card reveal"><h3>{{ icon('gpu', 20) }} Engines and tools</h3>
-        <ul class="tool-list"><li><b>OpenMM</b><span>MD engine, GPU</span></li><li><b>GROMACS</b><span>MD engine, GPU</span></li>
+        <ul class="tool-list"><li><b>OpenMM</b><span>MD engine, GPU</span></li>
           <li><b>PDBFixer</b><span>structure preparation</span></li><li><b>OpenFF · GAFF</b><span>ligand parameters</span></li>
           <li><b>RDKit</b><span>ligand handling</span></li><li><b>MDTraj</b><span>trajectory analysis</span></li><li><b>DSSP</b><span>secondary structure</span></li></ul></div>
       <div class="cred-card reveal d1"><h3>{{ icon('protocol', 20) }} Documented methodology</h3>
@@ -237,7 +237,6 @@
         <a class="text-link" href="/help#md-basics">Read the methodology →</a></div>
       <div class="cred-card reveal d2"><h3>{{ icon('quote', 20) }} Software references</h3>
         <ul class="refs-mini"><li>Eastman P. et al. OpenMM 8. <i>J. Phys. Chem. B</i> (2024).</li>
-          <li>Abraham M.J. et al. GROMACS. <i>SoftwareX</i> (2015).</li>
           <li>McGibbon R.T. et al. MDTraj. <i>Biophys. J.</i> (2015).</li>
           <li>Kabsch W., Sander C. DSSP. <i>Biopolymers</i> (1983).</li></ul>
         <a class="text-link" href="/help#cite">How to cite in your paper →</a></div>

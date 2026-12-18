@@ -1,6 +1,41 @@
-{% extends "base.html" %}{% block title %}{{ 'Sign up' if mode=='signup' else 'Log in' }}{% endblock %}
+{% extends "base.html" %}{% block title %}{{ {'signup':'Sign up','login':'Log in','forgot':'Forgot password','reset':'Set a new password'}[mode] }}{% endblock %}
 {% block body %}
 <div class="auth card reveal">
+{% if mode=='forgot' %}
+  <h2>Forgot your password?</h2>
+  <p class="muted">Give the address on your account and we will send a link to set a new password.</p>
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  {% if sent %}
+    <div class="ok">{{ sent }}</div>
+    <p class="small muted">The link works for one hour. If it does not arrive, look in the spam folder.</p>
+  {% else %}
+  <form class="stack" method="post" action="/forgot">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Email</label><input type="email" name="email" required autocomplete="email">
+    <p></p><button class="btn primary block">Send the link</button>
+  </form>
+  {% if not mail_on %}<p class="small muted">Email sending is not switched on yet, so please write to
+    <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> from the address on your account.</p>{% endif %}
+  {% endif %}
+  <p class="small muted"><a href="/login">Back to log in</a></p>
+
+{% elif mode=='reset' %}
+  <h2>Set a new password</h2>
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  {% if token %}
+  <form class="stack" method="post" action="/reset">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}">
+    <label>New password</label><input type="password" name="password" required minlength="8" autocomplete="new-password">
+    <label>New password again</label><input type="password" name="confirm" required minlength="8" autocomplete="new-password">
+    <div class="hint">At least 8 characters.</div>
+    <p></p><button class="btn primary block">Save the new password</button>
+  </form>
+  {% else %}
+  <p class="muted">This link is not valid any more.</p>
+  <p><a class="btn" href="/forgot">Ask for a new link</a></p>
+  {% endif %}
+
+{% else %}
   <h2>{{ 'Create your free account' if mode=='signup' else 'Welcome back' }}</h2>
   <p class="muted">{{ ('Get ' ~ settings.free_monthly_ns ~ ' ns of free simulation time every month.') if mode=='signup' else 'Log in to run and follow your simulations.' }}</p>
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
@@ -16,6 +51,7 @@
     <p></p><button class="btn primary block">{{ 'Create account' if mode=='signup' else 'Log in' }}</button>
     {% if mode=='signup' %}<p class="small muted">By signing up you agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>.</p>{% endif %}
   </form>
-  <p class="small muted">{% if mode=='signup' %}Already have an account? <a href="/login">Log in</a>{% else %}New here? <a href="/signup">Create a free account</a>{% endif %}</p>
+  <p class="small muted">{% if mode=='signup' %}Already have an account? <a href="/login">Log in</a>{% else %}New here? <a href="/signup">Create a free account</a> · <a href="/forgot">Forgot your password?</a>{% endif %}</p>
+{% endif %}
 </div>
 {% endblock %}

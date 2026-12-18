@@ -110,6 +110,33 @@
  <div class="card"><b>Where visitors came from</b><table>{% for r in s.top_referrers %}<tr><td class="small">{{ r.referrer }}</td><td>{{ r.n }}</td></tr>{% else %}<tr><td class="muted">No data yet</td></tr>{% endfor %}</table></div>
 </div>
 
+<h3 id="storage">Storage and email</h3>
+<div class="grid2">
+ <section class="card dash-card">
+  <div class="dc-head"><h2>Storage</h2></div>
+  {% if store.cap_mb and store.used_mb is not none %}
+  <p style="margin:0 0 8px"><b>{{ store.used_mb }} MB</b> of {{ store.cap_mb }} MB used ({{ store.percent }}%).</p>
+  <div class="bar"><div style="width:{{ store.percent if store.percent < 100 else 100 }}%"></div></div>
+  {% if store.full %}<div class="err" style="margin-top:10px">New runs are paused until space is free.</div>
+  {% elif store.percent >= 80 %}<div class="note" style="margin-top:10px">Over 80% full. Older results are trimmed automatically; lower the retention days if it keeps filling.</div>{% endif %}
+  {% elif store.used_mb is not none %}
+  <p style="margin:0">{{ store.used_mb }} MB stored. No cap is set.</p>
+  {% else %}
+  <p style="margin:0" class="muted">Files are on local disk here, so there is nothing to count.</p>
+  {% endif %}
+ </section>
+ <section class="card dash-card">
+  <div class="dc-head"><h2>Email</h2></div>
+  <p style="margin:0 0 8px">{% if mail.on %}Sending through <b>{{ mail.via }}</b> as {{ mail.from }}.{% else %}Sending is <b>off</b>: no provider is configured, so password reset and run notices are not sent.{% endif %}</p>
+  {% if mail.log %}
+  <table class="small"><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th></tr>
+  {% for m in mail.log %}<tr><td>{{ (m.created_at or '')[:16].replace('T',' ') }}</td><td>{{ m.to_email }}</td><td>{{ m.subject }}</td>
+    <td>{% if m.status=='sent' %}<span class="badge b-free">sent</span>{% else %}<span class="badge b-failed" title="{{ m.error }}">{{ m.status }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="small muted" style="margin:0">No messages yet.</p>{% endif %}
+ </section>
+</div>
+
 <h3 id="settings">Prices and limits</h3>
 <form class="stack card" method="post" action="/admin/settings">
  <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -132,7 +159,22 @@
   <div><label>Max upload size (MB)</label><input type="number" name="max_upload_mb" value="{{ settings.max_upload_mb }}"></div>
   <div><label>Max atoms after solvation</label><input type="number" name="max_atoms" value="{{ settings.max_atoms }}"></div>
   <div><label>Delete result files after (days, 0 = keep)</label><input type="number" name="result_retention_days" step="any" min="0" value="{{ settings.result_retention_days }}"></div>
+  <div><label>Runs per user per hour (0 = no limit)</label><input type="number" name="max_jobs_per_hour" step="any" min="0" value="{{ settings.max_jobs_per_hour }}"></div>
+  <div><label>Remove trajectory and full system after (days, 0 = keep)</label><input type="number" name="trajectory_retention_days" step="any" min="0" value="{{ settings.trajectory_retention_days }}"></div>
+  <div><label>Largest results kept per run (MB, 0 = no limit)</label><input type="number" name="job_result_cap_mb" step="any" min="0" value="{{ settings.job_result_cap_mb }}"></div>
+  <div><label>Stop new runs above total storage (MB, 0 = no limit)</label><input type="number" name="storage_cap_mb" step="any" min="0" value="{{ settings.storage_cap_mb }}"></div>
+  <div><label>Delete visit records after (days, 0 = keep)</label><input type="number" name="visit_retention_days" step="any" min="0" value="{{ settings.visit_retention_days }}"></div>
   <div><label>New sign-ups</label><select name="registration_open"><option value="1" {% if settings.registration_open=='1' %}selected{% endif %}>Open</option><option value="0" {% if settings.registration_open!='1' %}selected{% endif %}>Closed</option></select></div>
+  <div><label>Confirmed email before the first run</label><select name="require_verified_email">
+    <option value="auto" {% if settings.require_verified_email=='auto' %}selected{% endif %}>Automatic (yes once email works)</option>
+    <option value="1" {% if settings.require_verified_email=='1' %}selected{% endif %}>Always required</option>
+    <option value="0" {% if settings.require_verified_email=='0' %}selected{% endif %}>Never required</option></select></div>
+  <div><label>Engines offered</label><input type="text" name="engines_offered" maxlength="80" value="{{ settings.engines_offered }}">
+    <div class="hint">auto = whatever a worker has registered. Or list them: openmm,gromacs</div></div>
+ </div>
+ <div class="row2">
+  <label class="ref-opt"><input type="hidden" name="notify_on_finish__present" value="1"><input type="checkbox" name="notify_on_finish" value="1" {{ 'checked' if settings.notify_on_finish=='1' }}> Email users when a run finishes</label>
+  <label class="ref-opt"><input type="hidden" name="show_org_plans__present" value="1"><input type="checkbox" name="show_org_plans" value="1" {{ 'checked' if settings.show_org_plans=='1' }}> Show the group and university plans on the pricing page</label>
  </div>
  <label>Banner message shown on every page (optional)</label><input type="text" name="announcement" maxlength="300" value="{{ settings.announcement }}">
  <p></p><button class="btn">Save settings</button>

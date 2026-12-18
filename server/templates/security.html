@@ -19,7 +19,7 @@
       <li>We do not sell or share your data.</li></ul>{% endcall %}
     {% call item('upload', 'File protection') %}<ul>
       <li>Only structure formats are accepted, and each file is checked before a job is queued.</li>
-      <li>Uploads are limited to {{ settings.max_upload_mb }} MB.</li>
+      <li>Uploads are limited to {{ upload_mb|round(0)|int }} MB.</li>
       <li>Simulation machines need a secret key to fetch inputs or return results.</li></ul>{% endcall %}
     {% call item('clock', 'Data retention') %}<ul>
       {% if settings.result_retention_days|string != '0' %}<li>Result files are deleted {{ settings.result_retention_days }} days after a run finishes.</li>{% endif %}

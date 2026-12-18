@@ -1,15 +1,15 @@
 <!doctype html>
 {% set path = request.url.path %}{% set is_app = path.startswith(('/jobs', '/billing', '/admin', '/submit', '/dashboard', '/projects', '/results', '/compare', '/account')) %}
 {% from "_icons.html" import icon %}
-<html lang="en">
+<html lang="{{ page_lang|default('en') }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}MD Lab{% endblock %} · MD Lab</title>
-<meta name="description" content="MD Lab is a computational structural biology and molecular simulation platform: run molecular dynamics of proteins and protein-ligand complexes online with OpenMM or GROMACS, with automatic publication-quality analysis.">
+<meta name="description" content="MD Lab is a computational structural biology and molecular simulation platform: run molecular dynamics of proteins and protein-ligand complexes online with OpenMM on GPU, with automatic publication-quality analysis.">
 <meta name="theme-color" content="#10243A">
 <meta property="og:site_name" content="MD Lab"><meta property="og:type" content="website">
 <meta property="og:title" content="MD Lab · From Molecular Simulation to Scientific Discovery.">
-<meta property="og:description" content="Run. Analyze. Visualize. Discover. Molecular dynamics with OpenMM and GROMACS, with automatic analysis.">
+<meta property="og:description" content="Run. Analyze. Visualize. Discover. Molecular dynamics with OpenMM on GPU, with automatic analysis.">
 <meta property="og:image" content="{{ public_url }}/static/og-image.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -26,34 +26,9 @@
   <a class="logo" href="/" aria-label="MD Lab home"><img class="logo-l" src="/static/mdlab-logo.webp?v={{ asset_v }}" alt="MD Lab" width="139" height="40"><img class="logo-d" src="/static/mdlab-logo-dark.webp?v={{ asset_v }}" alt="" width="139" height="40"></a>
   <nav class="main" id="nav" aria-label="Main">
     <a class="nav-link {{ 'active' if path=='/' }}" href="/">Home</a>
-    <div class="nav-dd {{ 'active' if path in ('/samples', '/submit') }}">
-      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Platform {{ icon('chev', 15) }}</button>
-      <div class="dd-menu" role="menu">
-        {{ dd_item('/help#md-basics', 'atom', 'Molecular Dynamics', 'Solvated, equilibrated MD with OpenMM or GROMACS') }}
-        {{ dd_item('/help#openmm', 'molecule', 'Protein–Ligand Simulation', 'Docked complexes with OpenFF or GAFF ligands') }}
-        {{ dd_item('/help#learn', 'chart', 'Automated Analysis', '20+ analyses and a PDF report for every run') }}
-        {{ dd_item('/samples', 'image', 'Sample Results', 'Every figure from a real sample simulation') }}
-      </div>
-    </div>
-    <div class="nav-dd">
-      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Solutions {{ icon('chev', 15) }}</button>
-      <div class="dd-menu" role="menu">
-        {{ dd_item('/#for-students', 'grad', 'For Students', 'Free monthly simulation time and a built-in guide') }}
-        {{ dd_item('/#for-researchers', 'flask', 'For Researchers', 'Longer runs and journal-ready figures and data') }}
-        {{ dd_item('/#for-labs', 'molecule', 'For Research Laboratories', 'One standard, documented protocol for the group') }}
-        {{ dd_item('/institutions', 'building', 'For Universities', 'Group access, bulk credits and training') }}
-      </div>
-    </div>
-    <div class="nav-dd {{ 'active' if path in ('/help', '/publications', '/support', '/status', '/security') }}">
-      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Resources {{ icon('chev', 15) }}</button>
-      <div class="dd-menu" role="menu">
-        {{ dd_item('/help', 'book', 'Documentation', 'The full guide: engines, workflows and results') }}
-        {{ dd_item('/help#quick-start', 'workflow', 'Tutorials', 'Step by step from a PDB file to figures') }}
-        {{ dd_item('/publications', 'file', 'Research Publications', 'Work done with MD Lab and how to cite it') }}
-        {{ dd_item('/support', 'help', 'Help Centre', 'FAQ, troubleshooting and support requests') }}
-        {{ dd_item('/status', 'activity', 'System Status', 'Live check of the queue and engines') }}
-      </div>
-    </div>
+    <a class="nav-link {{ 'active' if path=='/submit' }}" href="{{ '/submit' if user else '/signup' }}">Simulate</a>
+    <a class="nav-link {{ 'active' if path=='/samples' }}" href="/samples">Samples</a>
+    <a class="nav-link {{ 'active' if path.startswith('/help') }}" href="/help">Guide</a>
     <a class="nav-link {{ 'active' if path=='/pricing' }}" href="/pricing">Pricing</a>
     <a class="nav-link {{ 'active' if path=='/about' }}" href="/about">About</a>
     {% if user %}<div class="nav-acct">
@@ -95,15 +70,22 @@
     <button class="menu-btn" type="button" aria-label="Open menu" aria-controls="nav" aria-expanded="false">{{ icon('menu', 22) }}</button>
   </div>
 </div></header>
+{% if verify_banner %}
+<div class="wrap"><div class="note" style="margin:14px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <span>Please confirm <b>{{ user.email }}</b> so you can submit simulations. The link was emailed when you signed up.</span>
+  <form class="inline" method="post" action="/verify/resend">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Send the link again</button></form>
+</div></div>
+{% endif %}
 {% if settings.announcement %}<div class="wrap"><div class="note">{{ settings.announcement }}</div></div>{% endif %}
 {% block full %}<main class="wrap">{% block body %}{% endblock %}</main>{% endblock %}
 <footer><div class="wrap">
   <div class="cols cols7">
     <div class="brand-col"><a href="/" class="f-logo" aria-label="MD Lab home"><img class="logo-l" src="/static/mdlab-logo-lg.webp?v={{ asset_v }}" alt="MD Lab, Molecular Dynamics Laboratory" width="229" height="66"><img class="logo-d" src="/static/mdlab-logo-lg-dark.webp?v={{ asset_v }}" alt="" width="229" height="66"></a>
       <p class="f-tag">From Molecular Simulation to Scientific Discovery.</p>
-      <p>Molecular dynamics online with OpenMM or GROMACS, with the analysis done for you.</p></div>
+      <p>Molecular dynamics online with OpenMM on GPU, with the analysis done for you.</p></div>
     <div><b>Product</b><a href="/submit">Simulate</a><a href="/samples">Sample Results</a><a href="/pricing">Pricing</a><a href="/dashboard">Dashboard</a></div>
-    <div><b>Resources</b><a href="/help">Documentation</a><a href="/help#quick-start">Tutorials</a><a href="/support">Help Centre</a><a href="/status">System Status</a></div>
+    <div><b>Resources</b><a href="/help">Documentation</a><a href="/help/bn">বাংলা গাইড</a><a href="/help#quick-start">Tutorials</a><a href="/support">Help Centre</a><a href="/status">System Status</a></div>
     <div><b>Company</b><a href="/about">About MD Lab</a><a href="/about#contact">Contact</a><a href="/publications">Research Publications</a><a href="/institutions">Institutions</a></div>
     <div><b>Legal</b><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund-policy">Refund Policy</a><a href="/security">Security</a></div>
     <div class="contact-col"><b>Contact</b>
@@ -112,7 +94,7 @@
       <a href="/support"><span class="ci">{{ icon('help', 15) }}</span>Help and support</a></div>
   </div>
   <div class="legal"><span>© Alomgir Hossain 2026. All rights reserved.</span>
-    <span>Simulations run with OpenMM and GROMACS; structures prepared with PDBFixer, RDKit and OpenFF; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work.</span></div>
+    <span>Simulations run with OpenMM; structures prepared with PDBFixer, RDKit and OpenFF; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work.</span></div>
 </div></footer>
 <div class="lightbox" id="lb" onclick="this.classList.remove('open')"><img alt=""><div class="cap"></div></div>
 <script>

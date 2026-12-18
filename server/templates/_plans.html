@@ -1,7 +1,8 @@
 {# Plan cards, used on the homepage and on /pricing. Prices in BDT with an approximate USD value. #}
 {% set rate = settings.usd_bdt_rate %}
 {% set dpct = settings.first_purchase_discount_pct|float %}{% set dprice = (settings.pack_price_bdt|float * (100 - dpct) / 100)|round|int %}
-<div class="plans plans4">
+{% set org = settings.show_org_plans == '1' %}
+<div class="plans plans4{{ '' if org else ' plans-two' }}">
   <div class="card plan reveal" id="plan-free"><b>Free</b><div class="who">Students and everyone</div>
     <div class="price">0 <small>BDT</small></div><div class="usd">$0</div><div class="muted">every month, for every account</div>
     <ul><li>Runs up to {{ settings.free_job_max_ns }} ns each</li><li>{{ settings.free_monthly_ns }} ns free per month</li>
@@ -18,6 +19,7 @@
       <li>Failed runs refunded automatically</li></ul>
     <a class="btn primary block" href="{{ '/billing' if user else '/signup' }}">Buy access</a></div>
 
+  {% if org %}
   <div class="card plan reveal d2" id="plan-group"><b>Research Group</b><div class="who">Labs and research teams</div>
     <div class="price">{{ bdt(settings.group_price_bdt) }} <small>BDT / month</small></div><div class="usd">≈ {{ usd(settings.group_price_bdt, rate) }} per month</div>
     <div class="muted">{{ bdt(settings.group_ns) }} ns shared each month</div>
@@ -31,5 +33,7 @@
     <ul><li>Up to {{ settings.uni_members }} student and staff accounts</li><li>Runs up to {{ settings.max_prod_ns }} ns each</li>
       <li>Priority in the queue</li><li>Built-in guide for teaching MD</li></ul>
     <a class="btn ghost block" href="/about#contact">Contact us</a></div>
+  {% endif %}
 </div>
-<p class="center small muted plans-note">Prices are charged in Bangladeshi taka (BDT). Dollar amounts are approximate, at {{ rate }} BDT = 1 USD. Research Group and University plans are set up for you after you contact us.</p>
+<p class="center small muted plans-note">Prices are charged in Bangladeshi taka (BDT). Dollar amounts are approximate, at {{ rate }} BDT = 1 USD.
+{% if org %}Research Group and University plans are set up for you after you contact us.{% else %}For a whole lab, course or department, <a href="/about#contact">write to us</a> and we will set up shared time for your group.{% endif %}</p>

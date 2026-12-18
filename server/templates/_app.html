@@ -5,8 +5,8 @@
 {% macro side(href, ic, label, on) -%}
 <a class="side-link {{ 'on' if on }}" href="{{ href }}">{{ icon(ic, 18) }}<span>{{ label }}</span></a>
 {%- endmacro %}
-<div class="app-shell">
-  <aside class="app-side" aria-label="Workspace">
+<div class="app-shell{{ ' solo' if shared }}">
+  {% if not shared %}<aside class="app-side" aria-label="Workspace">
     <a class="btn primary side-new" href="/submit">{{ icon('bolt', 15) }} New simulation</a>
     <nav class="side-nav">
       {{ side('/dashboard', 'activity', 'Overview', p == '/dashboard') }}
@@ -18,7 +18,7 @@
       {{ side('/support', 'help', 'Support', p == '/support') }}
       {% if user and user.is_admin %}{{ side('/admin', 'shield', 'Admin', p == '/admin') }}{% endif %}
     </nav>
-  </aside>
+  </aside>{% endif %}
   <div class="app-main">{% block app %}{% endblock %}</div>
 </div>
 {% endblock %}

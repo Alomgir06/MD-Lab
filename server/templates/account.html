@@ -10,7 +10,11 @@
       <label>Name</label><input type="text" name="name" maxlength="80" value="{{ user.name or '' }}">
       <label>Institution</label><input type="text" name="institution" maxlength="120" value="{{ user.institution or '' }}">
       <label>Email</label><input type="email" value="{{ user.email }}" disabled>
-      <div class="hint">To change your email, <a href="/support#request">contact support</a>.</div>
+      <div class="hint">{% if user.email_verified %}Confirmed.{% else %}Not confirmed yet.{% endif %}
+        To change your email, <a href="/support#request">contact support</a>.</div>
+      <label class="ref-opt"><input type="checkbox" name="notify_email" value="1" {{ 'checked' if user.notify_email }}>
+        Email me when a simulation finishes</label>
+      <div class="hint">{% if mail_on %}One short message per run, to {{ user.email }}.{% else %}Email sending is not switched on yet, so no messages go out for now.{% endif %}</div>
       <div><button class="btn primary">Save profile</button></div>
     </form>
   </section>
@@ -26,6 +30,15 @@
     </form>
   </section>
 </div>
+{% if not user.email_verified %}
+<section class="card dash-card" style="margin-top:18px">
+  <div class="dc-head"><h2>Confirm your email</h2></div>
+  <p class="muted" style="margin:0 0 10px">A confirmed address lets us send you the link if you forget your password,
+    and tell you when a run has finished.</p>
+  <form class="inline" method="post" action="/verify/resend">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Send the confirmation link</button></form>
+</section>
+{% endif %}
 <section class="card dash-card" style="margin-top:18px">
   <div class="dc-head"><h2>Your data</h2></div>
   <p class="muted" style="margin:0">Member since {{ (user.created_at or '')[:10] }}. {% if settings.result_retention_days|string == '0' %}Result files are kept until you ask us to delete them.{% else %}Result files are kept for {{ settings.result_retention_days }} days after a run finishes, so download what you need.{% endif %} To delete your account and files, <a href="/support#request">send a support request</a>.</p>

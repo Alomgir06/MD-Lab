@@ -10,7 +10,11 @@
 <fieldset><legend>1. Engine</legend>
   <div class="choice">
     <label><input type="radio" name="engine" value="openmm" checked onchange="sync()"><span class="opt"><b>OpenMM</b><span>GPU-fast, AMBER ff14SB/ff19SB or CHARMM36, protein and protein-ligand, 2 or 4 fs.</span></span></label>
+    {% if engines and engines.get('gromacs', {}).get('offered') %}
     <label><input type="radio" name="engine" value="gromacs" onchange="sync()"><span class="opt"><b>GROMACS</b><span>The classic engine, AMBER99SB-ILDN, CHARMM27, AMBER03 or OPLS-AA. Protein systems; you also get .tpr/.top files.</span></span></label>
+    {% else %}
+    <label class="opt-off"><input type="radio" disabled><span class="opt"><b>GROMACS</b><span>No GROMACS machine is connected at the moment, so this engine cannot be picked. Your OpenMM run gives the same measurements, and the input download includes GROMACS .mdp files if you want to run it yourself.</span></span></label>
+    {% endif %}
   </div>
 </fieldset>
 <fieldset><legend>2. System</legend>
@@ -28,7 +32,7 @@
     <div><label>PDB ID</label><input type="text" name="pdb_id" placeholder="e.g. 1UBQ" maxlength="4" value="{{ form.pdb_id if form else '' }}">
       <div class="hint">Downloaded from the RCSB PDB. Or upload a file instead.</div></div>
     <div><label>Protein structure file</label><input type="file" name="protein_file" accept=".pdb,.ent,.cif,.mmcif,.pqr,.gro,.pdbqt">
-      <div class="hint">PDB, ENT, mmCIF/CIF, PQR, GRO or PDBQT (the receptor from your docking run).</div>
+      <div class="hint">PDB, ENT, mmCIF/CIF, PQR, GRO or PDBQT (the receptor from your docking run). Up to {{ upload_mb|round(0)|int }} MB.</div>
       <div class="hint">Waters, ions and other non-protein molecules are removed.</div></div>
   </div>
   <div id="ligbox" style="display:none">
