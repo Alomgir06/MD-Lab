@@ -102,7 +102,7 @@ GMX_WATER_OK = {"amber99sb-ildn": {"tip3p", "spce", "tip4p"}, "charmm27": {"tip3
 app = FastAPI(title="MD Lab", docs_url=None, redoc_url=None)
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 # Public contact details shown in the footer, About, Guide and policy pages.
-CONTACT = {"email": "mdlabbd3@gmail.com", "phone": "+8801734545673", "phone_display": "+880 1734-545673",
+CONTACT = {"email": "contact@mdlabbd.com", "phone": "+8801734545673", "phone_display": "+880 1734-545673",
            "whatsapp": "https://wa.me/8801734545673"}
 templates.env.globals["contact"] = CONTACT
 templates.env.globals["public_url"] = PUBLIC_URL

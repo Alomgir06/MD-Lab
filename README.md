@@ -142,4 +142,4 @@ python tests/test_formats.py p.pdb                               # 15 checks: ev
 ## Contact
 
 **MD Lab**, founded by [Alomgir Hossain](https://alomgir-h.netlify.app/), University of Rajshahi, Bangladesh.
-Email: mdlabbd3@gmail.com · Website: https://www.mdlabbd.com
+Email: contact@mdlabbd.com · Website: https://www.mdlabbd.com
