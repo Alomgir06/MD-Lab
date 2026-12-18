@@ -531,6 +531,103 @@ Some exposure is normal for ligands that bind in shallow pockets, and polar grou
 a good binding mode.</p>
 </article>
 
+<article class="learn-card" id="learn-convergence">
+{{ head("convergence", "Stability", "g1", "Convergence: has the run settled?") }}
+<h5>What it is</h5>
+<p>An average taken from a simulation that is still changing is not an average of anything. Before you quote a mean
+RMSD, a mean Rg or a binding energy, you need to know whether the simulation reached a steady state and how large the
+uncertainty on that mean really is. This figure answers both.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Three checks, all on the backbone RMSD of the production run:</p>
+<ul>
+<li><b>Running mean.</b> The average of everything up to each point in time. Once it stops moving, new frames are no
+longer changing the answer.</li>
+<li><b>Two halves.</b> The mean of the first half and of the second half. If they agree within the error, the run is not
+drifting.</li>
+<li><b>Block averaging.</b> MD frames are correlated, so the textbook standard error, sd/√n, is far too small. MD Lab
+splits the series into blocks of growing length, averages inside each block and computes the error on those block means.
+As the blocks grow past the correlation time the error stops rising and settles: that plateau is the honest error bar,
+reported as the <i>error on the mean RMSD</i>.</li>
+</ul>
+<p>The drift is the slope of a straight line fitted to the second half, in Å per ns. A run is called settled when the
+two halves agree to within twice the error and the drift is under 0.1 Å/ns. The numbers are in
+<code>convergence.csv</code>.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Running mean flat, block means level, two halves equal</b>: the averages are trustworthy.</li>
+<li><b>Running mean still climbing</b>: you are averaging over the equilibration. Run longer, or analyse only the
+later part.</li>
+<li><b>Block means scattered</b>: the protein is moving between states. That can be real and interesting, but one mean
+is then the wrong summary.</li>
+</ul>
+<h5>Watch out</h5>
+<p>A settled RMSD means the backbone has stopped moving away from the start. It does not prove the whole conformational
+space was sampled: a protein can sit in one basin for a long time and never see another. Replicate runs with different
+random seeds are the real test, and short runs of a few nanoseconds are rarely converged for anything but small,
+rigid proteins.</p>
+</article>
+
+<article class="learn-card" id="learn-interactions">
+{{ head("interactions", "Protein-ligand", "g6", "Interaction fingerprint: which residues hold the ligand") }}
+<h5>What it is</h5>
+<p>A per-residue table of the kinds of interaction the ligand makes, and how often. Where the key-binding-residues plot
+only asks whether a residue was close, this one asks <i>how</i> it was close: a hydrogen bond, a hydrophobic contact, an
+ionic contact or a π-stack. It is the same idea as a PLIP interaction profile, measured across every frame instead of on
+one structure.</p>
+<h5>How MD Lab calculates it</h5>
+<p>Every frame is tested against geometric criteria, and the result is the percentage of frames in which each residue
+makes each kind of interaction:</p>
+<ul>
+<li><b>Hydrogen bond</b>: the Wernet-Nilsson criterion between a ligand atom and a protein atom.</li>
+<li><b>Hydrophobic</b>: a ligand carbon within 4.0 Å of a side-chain carbon of an apolar residue.</li>
+<li><b>Ionic</b>: a ligand oxygen or nitrogen within 4.0 Å of a charged side-chain group (Arg, Lys, protonated His,
+Asp, Glu).</li>
+<li><b>π-stacking</b>: the centroid of a flat ligand ring within 5.5 Å of the ring of Phe, Tyr, Trp or His.</li>
+</ul>
+<p>Residues present in fewer than 5% of frames are left out, and the 20 most persistent are plotted. The full table,
+one row per residue and one column per interaction type, is in <code>interactions.csv</code>.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>Occupancy near 100%</b> marks an anchor: that interaction holds for essentially the whole run.</li>
+<li><b>Occupancy of 20-60%</b> means the contact forms and breaks. Often these are water-mediated or at the pocket
+mouth.</li>
+<li>The bars can add to more than 100% because one residue can make several kinds of interaction at once.</li>
+<li>Compare fingerprints between ligands of a series: the residues they share are the pharmacophore, and the ones they
+differ on are where the selectivity comes from.</li>
+</ul>
+<h5>Watch out</h5>
+<p>These are geometric criteria, not energies: a long-lived contact is not automatically a strong one. The cut-offs are
+the conventional ones, so an interaction sitting right at a cut-off will flicker in and out. Nothing here accounts for
+water bridges, and the π-stacking test uses ring centroids only, so it does not distinguish face-to-face from
+edge-to-face geometry.</p>
+</article>
+
+<article class="learn-card" id="learn-residue-energy">
+{{ head("residue-energy", "Protein-ligand", "g6", "Per-residue interaction energy") }}
+<h5>What it is</h5>
+<p>How strongly each residue pulls on the ligand, in kJ/mol, so you can see which parts of the pocket do the work. The
+fingerprint above says what kind of contact a residue makes; this says how much energy is in it.</p>
+<h5>How MD Lab calculates it</h5>
+<p>On the same frames used for MM-GBSA, the Coulomb and Lennard-Jones energy between every atom of a residue and every
+atom of the ligand is summed straight from the force field, with no cut-off:</p>
+<div class="formula">E<sub>res</sub> = Σ<sub>i∈res</sub> Σ<sub>j∈lig</sub> [ q<sub>i</sub>q<sub>j</sub> / (4πε<sub>0</sub>r<sub>ij</sub>)
++ 4ε<sub>ij</sub>((σ<sub>ij</sub>/r<sub>ij</sub>)<sup>12</sup> − (σ<sub>ij</sub>/r<sub>ij</sub>)<sup>6</sup>) ]</div>
+<p>The chart shows the 15 most favourable residues, with the spread across frames as error bars. Every residue is in
+<code>residue_energy.csv</code>.</p>
+<h5>How to read it</h5>
+<ul>
+<li><b>More negative is a stronger pull.</b> A deep bar next to a 100% hydrogen bond in the fingerprint is a real
+anchor, and a good residue to keep when you modify the ligand.</li>
+<li><b>Positive bars</b> are residues the ligand is pushing against: a clash worth looking at in the structure.</li>
+<li><b>Large error bars</b> mean the contact comes and goes, so the mean describes it poorly.</li>
+</ul>
+<h5>Watch out</h5>
+<p>This is a gas-phase interaction energy, not a decomposition of the binding free energy. Water screens charged
+interactions strongly, so charged residues look far more important here than they are in water, and nothing here
+includes desolvation or entropy. Read it as a ranking of the pocket, and never report a per-residue number as a
+contribution to the affinity.</p>
+</article>
+
 <article class="learn-card" id="learn-mmgbsa">
 {{ head("mmgbsa", "Protein-ligand", "g6", "MM-GBSA binding energy") }}
 <h5>What it is</h5>

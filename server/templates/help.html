@@ -6,11 +6,12 @@
   <div class="wrap">
     <span class="eyebrow">Guide and documentation</span>
     <h1>Learn molecular dynamics <span class="grad-text">while you run it.</span></h1>
-    <p class="lead">Everything about MD Lab in one place: how to submit a run, what happens inside OpenMM and GROMACS,
+    <p class="lead">Everything about MD Lab in one place: how to submit a run, what happens inside OpenMM,
       the exact workflow of each engine, and what every analysis plot means. Written for students, free to read.</p>
     <div class="hero-links">
       <a href="#quick-start">Quick start</a><a href="#md-basics">How MD works</a><a href="#openmm">OpenMM</a>
       <a href="#gromacs">GROMACS</a><a href="#workflows">Workflows</a><a href="#learn">Understand your results</a>
+      <a href="/help/bn" hreflang="bn">বাংলা গাইড</a>
     </div>
   </div>
 </section>
@@ -28,12 +29,14 @@
   <a href="#learn">7 · Understand your results</a>
   <div class="toc-sub">
     <a href="#learn-rmsd">RMSD</a><a href="#learn-rmsf">RMSF</a><a href="#learn-rg">Rg</a><a href="#learn-sasa">SASA</a>
-    <a href="#learn-hbonds">H-bonds</a><a href="#learn-rmsd2d">2D RMSD</a><a href="#learn-clusters">Clustering</a>
+    <a href="#learn-hbonds">H-bonds</a><a href="#learn-convergence">Convergence</a><a href="#learn-rmsd2d">2D RMSD</a><a href="#learn-clusters">Clustering</a>
     <a href="#learn-pca">PCA</a><a href="#learn-fel">FEL</a><a href="#learn-dccm">DCCM</a><a href="#learn-dssp">DSSP</a>
     <a href="#learn-contact-map">Contact map</a><a href="#learn-energy">Energy</a><a href="#learn-temperature">Temperature</a>
     <a href="#learn-density">Density</a><a href="#learn-volume">Box volume</a><a href="#learn-ligand-rmsd">Ligand RMSD</a>
     <a href="#learn-ligand-distance">Ligand distance</a><a href="#learn-ligand-contacts">Binding residues</a>
-    <a href="#learn-ligand-hbonds">Ligand H-bonds</a><a href="#learn-ligand-sasa">Ligand SASA</a><a href="#learn-mmgbsa">MM-GBSA</a>
+    <a href="#learn-ligand-hbonds">Ligand H-bonds</a><a href="#learn-ligand-sasa">Ligand SASA</a>
+    <a href="#learn-interactions">Interaction fingerprint</a><a href="#learn-mmgbsa">MM-GBSA</a>
+    <a href="#learn-residue-energy">Per-residue energy</a>
   </div>
   <a href="#tips">8 · Tips</a>
   <a href="#cite">9 · How to cite</a>
@@ -55,13 +58,14 @@
         simulation time each month, with free runs of up to {{ settings.free_job_max_ns }} ns.</p></div></li>
     <li class="reveal"><span class="tdot">2</span><div><h4>Prepare your structure</h4>
       <p>Use a PDB ID (downloaded from the RCSB PDB for you) or a file: PDB, ENT, mmCIF/CIF, PQR, GRO or PDBQT, up to
-        {{ settings.max_upload_mb }} MB. Waters, ions and other non-protein molecules are removed. For a protein-ligand
+        {{ upload_mb|round(0)|int }} MB. Waters, ions and other non-protein molecules are removed. For a protein-ligand
         complex, use the receptor and the ligand pose from the <b>same docking run</b> (SDF, MOL, MOL2, PDBQT or PDB),
         so their coordinates match.</p></div></li>
     <li class="reveal"><span class="tdot">3</span><div><h4>Choose the engine</h4>
-      <p>Open <a href="/submit">Simulate</a> and pick <b>OpenMM</b> or <b>GROMACS</b>. Both run the same standard protocol.
-        Complexes run with OpenMM; GROMACS also gives you its <code>.tpr</code> and <code>.top</code> files.
-        See <a href="#compare">how to choose</a>.</p></div></li>
+      <p>Runs here use <b>OpenMM</b> on a GPU. GROMACS is built into MD Lab but needs a GROMACS machine connected,
+        and there is none at the moment, so the form offers OpenMM. Every run comes with the input files and a
+        ready-to-run script, and GROMACS <code>.mdp</code> files, if you would rather repeat it yourself.
+        See <a href="#compare">how the two compare</a>.</p></div></li>
     <li class="reveal"><span class="tdot">4</span><div><h4>Describe the system</h4>
       <p>Give the job a name and choose <i>Protein in water</i> or <i>Protein-ligand complex</i>. For a PDBQT ligand, paste
         its SMILES so double bonds and charges are exact (recommended for PDB ligands too). Choose the ligand force
@@ -192,6 +196,8 @@ sim.step(500000)                                          <span class="c"># 1 ns
 <section id="gromacs" class="doc-sec">
   <div class="kicker">4 · Engine</div>
   <h2><span class="eng-badge gmx">GROMACS</span> How GROMACS works</h2>
+  <div class="note">No GROMACS machine is connected to MD Lab at the moment, so runs here use OpenMM. This section is
+    here because the protocol is the same and because the input download gives you GROMACS <code>.mdp</code> files.</div>
   <p>GROMACS is one of the most widely used MD packages, first developed at the University of Groningen and now
     developed mainly in Sweden (KTH and Uppsala). It is free and open source, written in highly optimized C++ for CPUs
     and GPUs. Unlike OpenMM, GROMACS is a set of command-line tools run as <code>gmx &lt;tool&gt;</code>, and each step
@@ -340,12 +346,12 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
   <p class="sub">Each plot MD Lab makes is explained here: what it is, how it is calculated, how to read it and what to watch out
     for. The <b>Learn</b> link under every figure brings you straight to its entry.</p>
   <div class="learn-index reveal">
-    <div><b class="g1">Stability</b><a href="#learn-rmsd">RMSD</a><a href="#learn-rg">Rg</a><a href="#learn-sasa">SASA</a><a href="#learn-hbonds">H-bonds</a></div>
+    <div><b class="g1">Stability</b><a href="#learn-rmsd">RMSD</a><a href="#learn-rg">Rg</a><a href="#learn-sasa">SASA</a><a href="#learn-hbonds">H-bonds</a><a href="#learn-convergence">Convergence</a></div>
     <div><b class="g2">Flexibility</b><a href="#learn-rmsf">RMSF</a><a href="#learn-dccm">DCCM</a></div>
     <div><b class="g3">Conformations</b><a href="#learn-rmsd2d">2D RMSD</a><a href="#learn-clusters">Clustering</a><a href="#learn-pca">PCA</a><a href="#learn-fel">Free energy landscape</a></div>
     <div><b class="g4">Structure</b><a href="#learn-dssp">DSSP</a><a href="#learn-contact-map">Contact map</a></div>
     <div><b class="g5">Simulation quality</b><a href="#learn-energy">Energy</a><a href="#learn-temperature">Temperature</a><a href="#learn-density">Density</a><a href="#learn-volume">Box volume</a></div>
-    <div><b class="g6">Protein-ligand</b><a href="#learn-ligand-rmsd">Ligand RMSD</a><a href="#learn-ligand-distance">Distance</a><a href="#learn-ligand-contacts">Binding residues</a><a href="#learn-ligand-hbonds">H-bonds</a><a href="#learn-ligand-sasa">SASA</a><a href="#learn-mmgbsa">MM-GBSA</a></div>
+    <div><b class="g6">Protein-ligand</b><a href="#learn-ligand-rmsd">Ligand RMSD</a><a href="#learn-ligand-distance">Distance</a><a href="#learn-ligand-contacts">Binding residues</a><a href="#learn-ligand-hbonds">H-bonds</a><a href="#learn-ligand-sasa">SASA</a><a href="#learn-interactions">Interaction fingerprint</a><a href="#learn-mmgbsa">MM-GBSA</a><a href="#learn-residue-energy">Per-residue energy</a></div>
   </div>
   {% include "_learn.html" %}
 </section>

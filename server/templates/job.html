@@ -1,15 +1,17 @@
 {% extends "_app.html" %}{% from "_downloads.html" import fig_links, all_bar, structures_card %}{% block title %}{{ job.name }}{% endblock %}
 {% block app %}
 <div class="section">
-<p class="small"><a href="/jobs">← My simulations</a></p>
+{% if shared %}<p class="small muted">Shared result from <a href="/">MD Lab</a> · read-only</p>
+{% else %}<p class="small"><a href="/jobs">← My simulations</a></p>{% endif %}
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
   <h2 style="margin:0">{{ job.name }} <span class="badge b-{{ job.status }}" id="st">{{ job.status }}</span></h2>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-  {% if job.status in ('queued','running') and not job.cancel_requested %}
+  {% if not shared and job.status in ('queued','running') and not job.cancel_requested %}
   <form class="inline" method="post" action="/jobs/{{ job.id }}/cancel" onsubmit="return confirm('Cancel this simulation?{{ ' Unused paid time will be returned.' if job.billing=='paid' }}')">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Cancel</button></form>{% endif %}
-  {% if 'report.pdf' in files %}<a class="btn primary small" href="/jobs/{{ job.id }}/files/report.pdf">PDF report</a>{% endif %}
-  {% if files %}<a class="btn small" href="/jobs/{{ job.id }}/download">Download everything (.zip)</a>{% endif %}
+  {% if 'report.pdf' in files %}<a class="btn primary small" href="{{ base }}/files/report.pdf">PDF report</a>{% endif %}
+  {% if files %}<a class="btn small" href="{{ base }}/download">Download everything (.zip)</a>{% endif %}
+  <a class="btn small" href="{{ base }}/inputs.zip">Input files &amp; run script</a>
   </div>
 </div>
 <p class="muted small">
@@ -18,6 +20,11 @@
  {{ 'Protein-ligand complex' if job.system_type=='protein_ligand' else 'Protein in water' }} ·
  {{ params.prod_ns }} ns production · {{ params.forcefield }} / {{ params.water }} · {{ params.temperature_K }} K ·
  {{ params.timestep_fs|int }} fs · submitted {{ job.created_at[:16].replace('T',' ') }} UTC</p>
+
+{% if job.status=='queued' and engines and not engines.get(job.engine, {}).get('offered') %}
+<div class="err"><b>No {{ 'GROMACS' if job.engine=='gromacs' else job.engine }} machine is connected right now.</b>
+ This run stays in the queue until one is. Cancel it and submit again with OpenMM if you would rather not wait.</div>
+{% endif %}
 
 {% if job.status in ('queued','running') %}
 <div class="card" id="live">
@@ -30,6 +37,7 @@
 
 {% if job.status=='failed' %}<div class="err"><b>The simulation stopped.</b> {{ job.error }}{% if job.billing=='paid' %} The paid time was returned to your balance.{% endif %}</div>{% endif %}
 {% if job.results_deleted %}<div class="note">The result files of this run were removed {{ settings.result_retention_days }} days after it finished, to keep storage free. Please download results soon after a run ends.</div>{% endif %}
+{% if job.trimmed %}<div class="note">The trajectory and the full final system of this run were removed {{ settings.trajectory_retention_days }} days after it finished, to keep storage free. The figures, tables, report and structure files are all still here.</div>{% endif %}
 {% if job.status=='cancelled' %}<div class="note">This simulation was cancelled.{% if job.refunded_ns %} {{ job.refunded_ns|round(2) }} ns were returned to your balance.{% endif %}</div>{% endif %}
 
 {% if summary %}
@@ -39,40 +47,72 @@
   <div class="card kpi"><div class="v">{{ summary.rg_mean_A|round(2) }} Å</div><div class="l">mean radius of gyration</div></div>
   <div class="card kpi"><div class="v">{{ summary.ns_per_day }}</div><div class="l">ns/day · {{ summary.atoms_total }} atoms</div></div>
 </div>
-{% if summary.ligand_rmsd_mean_A is defined %}<div class="ok">Mean ligand RMSD (protein-aligned): {{ summary.ligand_rmsd_mean_A|round(2) }} Å{% if summary.mmgbsa_dG_mean_kJmol is defined %} · MM-GBSA ΔG<sub>bind</sub> ≈ {{ (summary.mmgbsa_dG_mean_kJmol/4.184)|round(1) }} kcal/mol{% endif %}</div>{% endif %}
+{% if summary.ligand_rmsd_mean_A is defined %}<div class="ok">Mean ligand RMSD (protein-aligned): {{ summary.ligand_rmsd_mean_A|round(2) }} Å{% if summary.mmgbsa_dG_mean_kJmol is defined %} · MM-GBSA ΔG<sub>bind</sub> ≈ {{ (summary.mmgbsa_dG_mean_kJmol/4.184)|round(1) }}{% if summary.mmgbsa_dG_sem_kJmol %} ± {{ (summary.mmgbsa_dG_sem_kJmol/4.184)|round(1) }}{% endif %} kcal/mol{% endif %}{% if summary.interaction_top %} · most persistent contacts: {{ summary.interaction_top }}{% endif %}</div>{% endif %}
+{% if summary.converged is defined %}<div class="{{ 'ok' if summary.converged else 'note' }}">
+  <b>{{ 'The run has settled.' if summary.converged else 'The run is still drifting.' }}</b>
+  First half {{ summary.rmsd_half1_A }} Å, second half {{ summary.rmsd_half2_A }} Å, drift
+  {{ '%+.3f'|format(summary.rmsd_drift_A_per_ns) }} Å/ns{% if summary.rmsd_sem_A %}, error on the mean RMSD
+  ±{{ summary.rmsd_sem_A }} Å{% endif %}. {{ summary.convergence_note }}
+  See the <i>Convergence check</i> figure below.</div>{% endif %}
 {% endif %}
 
 {% if 'final_solute.pdb' in files %}
-<h3>Final structure</h3>
+<h3>Structure</h3>
 <div id="viewer"></div>
+<div class="small muted" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  {% if 'frames_multimodel.pdb' in files %}
+  <button class="btn small" id="playbtn" data-src="{{ base }}/files/frames_multimodel.pdb">▶ Play the trajectory</button>
+  <span id="frameinfo"></span>
+  {% endif %}
+  <span>Drag to rotate, scroll to zoom.</span>
+</div>
 {% endif %}
 
 {% if figures %}
 <h3>Analysis</h3>
-{{ all_bar('/jobs/' ~ job.id, image_formats, data_formats) }}
+{{ all_bar(base, image_formats, data_formats) }}
 <div class="tabs" id="gtabs"><button class="on" data-g="all">All ({{ figures|length }})</button>{% for g in groups %}<button data-g="{{ g }}">{{ g }}</button>{% endfor %}</div>
 {% for g in groups %}
 <div class="ggroup" data-group="{{ g }}"><div class="group-title"><b>{{ g }}</b></div>
 <div class="gallery">{% for f in figures if f.group == g %}
-  <figure data-zoom="/jobs/{{ job.id }}/files/{{ f.file }}" data-title="{{ f.title }}"><img src="/jobs/{{ job.id }}/files/{{ f.file }}" alt="{{ f.title }}" loading="lazy">
-   <figcaption><b>{{ f.title }}</b><span>{{ f.caption }}</span>{{ fig_links(f, '/jobs/' ~ job.id) }}</figcaption></figure>
+  <figure data-zoom="{{ base }}/files/{{ f.file }}" data-title="{{ f.title }}"><img src="{{ base }}/files/{{ f.file }}" alt="{{ f.title }}" loading="lazy">
+   <figcaption><b>{{ f.title }}</b><span>{{ f.caption }}</span>{{ fig_links(f, base) }}</figcaption></figure>
 {% endfor %}</div></div>
 {% endfor %}
 {% endif %}
 
-{{ structures_card(structures, '/jobs/' ~ job.id ~ '/files') }}
+{{ structures_card(structures, base ~ '/files') }}
 
 {% if files %}
 <h3>All files</h3>
 <details class="card"><summary style="cursor:pointer;font-weight:600">{{ files|length }} files</summary><table>
-{% for f in files %}<tr><td><a href="/jobs/{{ job.id }}/files/{{ f }}">{{ f }}</a></td></tr>{% endfor %}
+{% for f in files %}<tr><td><a href="{{ base }}/files/{{ f }}">{{ f }}</a></td></tr>{% endfor %}
 </table></details>
 <p class="small muted">Load <code>trajectory_solute.xtc</code> with <code>topology_solute.pdb</code> in VMD, PyMOL, ChimeraX or MDAnalysis. Water and ions are left out of the trajectory to keep it small; the final full system is also included.</p>
+{% endif %}
+
+{% if not shared %}
+<h3 id="share">Share this result</h3>
+<div class="card">
+{% if job.share_token %}
+  <p class="small">Anyone with this link can see this page and download its files. They cannot see your other runs or your account.</p>
+  <p><input class="input" readonly id="sharelink" value="{{ public_url }}/s/{{ job.share_token }}" style="width:100%;font-family:monospace;font-size:13px"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn small" id="copyshare">Copy link</button>
+    <form class="inline" method="post" action="/jobs/{{ job.id }}/share" onsubmit="return confirm('Turn the link off? Anyone who has it will lose access.')">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Turn the link off</button></form>
+  </div>
+{% else %}
+  <p class="small">Make a read-only link you can send to a supervisor or a co-author, or put in a paper. No MD Lab account needed to open it.</p>
+  <form class="inline" method="post" action="/jobs/{{ job.id }}/share">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Create a share link</button></form>
+{% endif %}
+</div>
 {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
-{% if job.status in ('queued','running') %}
+{% if not shared and job.status in ('queued','running') %}
 <script>
 async function poll(){try{const r=await fetch('/api/jobs/{{ job.id }}/status');const s=await r.json();
  if(s.status!=='queued'&&s.status!=='running'){location.reload();return;}
@@ -87,13 +127,31 @@ setTimeout(poll,15000);
 {% if 'final_solute.pdb' in files %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.4.0/3Dmol-min.js"></script>
 <script>
-fetch('/jobs/{{ job.id }}/files/final_solute.pdb').then(r=>r.text()).then(pdb=>{
- const v=$3Dmol.createViewer('viewer',{backgroundColor:'white'});v.addModel(pdb,'pdb');
- v.setStyle({},{cartoon:{color:'spectrum'}});v.setStyle({resn:'LIG'},{stick:{colorscheme:'orangeCarbon'}});v.zoomTo();v.spin('y',0.4);v.render();}).catch(()=>{});
+let V=null;
+function style(v){v.setStyle({},{cartoon:{color:'spectrum'}});v.setStyle({resn:'LIG'},{stick:{colorscheme:'orangeCarbon'}});}
+fetch('{{ base }}/files/final_solute.pdb').then(r=>r.text()).then(pdb=>{
+ V=$3Dmol.createViewer('viewer',{backgroundColor:'white'});V.addModel(pdb,'pdb');
+ style(V);V.zoomTo();V.spin('y',0.4);V.render();}).catch(()=>{});
+const pb=document.getElementById('playbtn');
+if(pb)pb.onclick=async()=>{
+ const info=document.getElementById('frameinfo');
+ if(pb.dataset.on==='1'){V.stopAnimate();pb.dataset.on='';pb.textContent='▶ Play the trajectory';return;}
+ if(pb.dataset.loaded!=='1'){
+  pb.disabled=true;pb.textContent='Loading…';
+  try{const t=await (await fetch(pb.dataset.src)).text();
+   V.removeAllModels();V.addModelsAsFrames(t,'pdb');style(V);V.zoomTo();V.render();
+   pb.dataset.loaded='1';if(info)info.textContent='10 frames spread over the run';}
+  catch(e){pb.textContent='Could not load the frames';pb.disabled=false;return;}
+  pb.disabled=false;}
+ V.spin(false);V.animate({loop:'forward',interval:350});V.render();
+ pb.dataset.on='1';pb.textContent='⏸ Pause';};
 </script>
 {% endif %}
 <script>
 document.querySelectorAll('#gtabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#gtabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
  const g=b.dataset.g;document.querySelectorAll('.ggroup').forEach(s=>s.style.display=(g==='all'||s.dataset.group===g)?'':'none');});
+const cs=document.getElementById('copyshare');
+if(cs)cs.onclick=()=>{const i=document.getElementById('sharelink');i.select();
+ navigator.clipboard.writeText(i.value).then(()=>{cs.textContent='Copied';setTimeout(()=>cs.textContent='Copy link',1500);}).catch(()=>{});};
 </script>
 {% endblock %}
