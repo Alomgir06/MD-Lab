@@ -18,18 +18,20 @@
 **MD Lab** is a free, browser-based molecular dynamics (MD) web server built for students and early-career
 researchers in Bangladesh and beyond. Upload a protein or a docked protein–ligand complex and get a finished
 simulation with publication-ready analysis: no Linux, no command line and no GPU of your own needed.
-Runs go to OpenMM on a GPU; the GROMACS pipeline is in the code but needs a GROMACS machine connected, and
-every run ships the input files and a ready-to-run script so you can repeat it yourself.
+Runs go to OpenMM or GROMACS on a GPU, and every run ships the input files and a ready-to-run script so you
+can repeat it yourself.
 
 Every account gets **25 ns of free simulation each month**. Longer runs use paid credit
 (100 ns pack, 1,000 BDT; 30% off the first pack), payable by card or mobile banking once paid packs are switched on.
 
 ## Features
 
-- **MD engines:** OpenMM (protein and protein–ligand) on a GPU, and a GROMACS pipeline (protein) that runs
-  when a GROMACS worker is connected. The submit form only offers engines a worker has registered.
+- **MD engines:** OpenMM and GROMACS, both for protein and protein–ligand systems on a GPU. GROMACS ligands
+  get GAFF2/AM1-BCC parameters from ACPYPE and MM-GBSA from gmx_MMPBSA. The submit form only offers what a
+  connected worker has registered.
 - **Force fields:** AMBER ff14SB, ff19SB, CHARMM36 (OpenMM); AMBER99SB-ILDN, CHARMM27, AMBER03, OPLS-AA (GROMACS).
-  Water models TIP3P, OPC, TIP3P-FB, SPC/E. Ligands parameterised with OpenFF 2.1 or GAFF 2.11.
+  Water models TIP3P, OPC, TIP3P-FB, SPC/E, TIP4P. Ligands parameterised with OpenFF 2.1 or GAFF 2.11 (OpenMM)
+  or GAFF2 with AM1-BCC charges via ACPYPE (GROMACS, with AMBER99SB-ILDN or AMBER03).
 - **Many input formats:** protein PDB, ENT, mmCIF/CIF, PQR, GRO, PDBQT; ligand SDF, MOL, MOL2, PDBQT, PDB
   (+ optional SMILES). Everything is converted to a clean protein and a protonated ligand automatically.
 - **Automatic analysis (20+ plots at 300 dpi)** with CSV data and a PDF report: RMSD, RMSF, radius of gyration,
@@ -116,8 +118,10 @@ NVT with heavy-atom restraints (10 kcal/mol/Å²) → NPT with restraints tapere
 production (LangevinMiddle 1/ps, MC barostat, PME, 1.0 nm cutoff, HBond constraints; optional 4 fs with
 hydrogen mass repartitioning).
 
-GROMACS: pdb2gmx → dodecahedron box → solvate → genion → steepest-descent EM → NVT 100 ps (position
-restraints) → NPT (C-rescale) → production (V-rescale, C-rescale, PME, LINCS; 4 fs with HMR on GROMACS 2024+).
+GROMACS: pdb2gmx → optional ligand (ACPYPE: GAFF2 + AM1-BCC, heavy-atom restraints) → dodecahedron box →
+solvate → genion → steepest-descent EM → NVT 100 ps (position restraints) → NPT (C-rescale) → production
+(V-rescale, C-rescale, PME, LINCS; 4 fs with HMR on GROMACS 2024+) → for complexes, MM-GBSA with gmx_MMPBSA
+(GB igb 5, per-residue decomposition within 6 Å). Runs on the GPU when the build has CUDA.
 
 ## Default limits (editable on the admin page)
 
@@ -136,7 +140,9 @@ restraints) → NPT (C-rescale) → production (V-rescale, C-rescale, PME, LINCS
 - Live at **https://www.mdlabbd.com** (Vercel, region bom1; database on Supabase Postgres).
 - GPU worker deployed on **Modal** (NVIDIA T4): checks the queue every 10 minutes, starts one GPU container,
   drains the queue and stops.
-- Tested end to end on CPU (OpenMM 8.6.1, GROMACS 2023.3); the Modal GPU worker is deployed.
+- Tested end to end on CPU (OpenMM 8.6.1; GROMACS 2025.4 with ACPYPE 2026.11 and gmx_MMPBSA 1.7.1, protein
+  and protein–ligand); the Modal GPU worker is deployed. The GROMACS image on Modal is ready in the code and
+  goes live with the next `modal deploy`.
 - The code in `server/` is byte-for-byte the bundle running in production
   (`python3 tools/make_code_bundle.py out.zip` reproduces it).
 - Paid packs are off (`MDLAB_PAID_PACKS=0`) until hosting moves off Vercel's non-commercial Hobby plan.

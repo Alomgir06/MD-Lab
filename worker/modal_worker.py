@@ -19,6 +19,10 @@ Setup (on your own computer, inside this folder):
 
 Stop everything:  modal app stop mdlab-worker
 Faster GPU: set MDLAB_MODAL_GPU=L4 (or A10) in your shell before `modal deploy`.
+
+Engines: OpenMM and GROMACS (GPU build, with ACPYPE for ligands and gmx_MMPBSA for MM-GBSA) run in two
+separate container images, so each stays small. Only OpenMM: set MDLAB_MODAL_ENGINES=openmm before deploying.
+The first deploy after adding GROMACS builds its image once, which takes several minutes.
 """
 import os
 import sys
@@ -43,14 +47,33 @@ gpu_image = (
     )
     .add_local_dir(HERE, CODE, ignore=IGNORE)
 )
+# GROMACS 2025.2 CUDA build from conda-forge (2025.3 and newer need a CUDA 12.9 driver), plus ACPYPE and
+# AmberTools for GAFF2 ligands and gmx_MMPBSA (needs Python 3.12 or older and NumPy 1.x) for MM-GBSA.
+GMX_CUDA = "12.6"
+gmx_image = (
+    modal.Image.micromamba(python_version="3.12")
+    .env({"CONDA_OVERRIDE_CUDA": GMX_CUDA})
+    .micromamba_install(
+        "gromacs=2025.2=nompi_cuda*", f"cuda-version={GMX_CUDA}", "ambertools>=24.8,<27", "acpype",
+        "gmx_mmpbsa=1.7.1", "mpich", "numpy<2", "openmm>=8.1", "pdbfixer", "mdtraj", "matplotlib-base", "scipy",
+        "rdkit", "openbabel",
+        channels=["conda-forge"],
+        env={"CONDA_OVERRIDE_CUDA": GMX_CUDA},
+    )
+    .env({"MDLAB_GMX_THREADS": "4"})
+    .add_local_dir(HERE, CODE, ignore=IGNORE)
+)
 light_image = modal.Image.debian_slim(python_version="3.11").add_local_dir(HERE, CODE, ignore=IGNORE)
 
 app = modal.App("mdlab-worker")
 state = modal.Dict.from_name("mdlab-worker-state", create_if_missing=True)
 secret = modal.Secret.from_name("mdlab")
 
-CAPS = {"platforms": ["CUDA"], "ligand": True, "gpu": f"Modal {GPU}", "engines": ["openmm"],
-        "host": "modal", "os": "Modal cloud"}
+ENGINES = [e for e in os.environ.get("MDLAB_MODAL_ENGINES", "openmm,gromacs").replace(" ", "").split(",")
+           if e in ("openmm", "gromacs")] or ["openmm"]
+CAPS = {"platforms": ["CUDA"], "ligand": True, "ligand_engines": list(ENGINES), "gpu": f"Modal {GPU}",
+        "engines": list(ENGINES), "host": "modal", "os": "Modal cloud"}
+CAPS_SIG = ",".join(ENGINES) + "|" + GPU  # register again when the engines or the GPU change
 
 
 def _worker():
@@ -68,11 +91,12 @@ def _get(key, default=None):
 
 
 def _worker_id(w, fresh=False):
-    wid = None if fresh else _get("worker_id")
+    wid = None if fresh or _get("caps_sig") != CAPS_SIG else _get("worker_id")
     if not wid:
         wid = w.api("POST", "/api/worker/register",
                     {"name": f"modal-{GPU.lower()}", "capabilities": CAPS})["worker_id"]
         state["worker_id"] = wid
+        state["caps_sig"] = CAPS_SIG
     return wid
 
 
@@ -106,8 +130,11 @@ def _take(w, wid, job):
     return True
 
 
-@app.function(image=gpu_image, gpu=GPU, timeout=24 * 3600, secrets=[secret])
-def gpu_worker(worker_id: str, job: dict):
+def _engine(job) -> str:
+    return job.get("engine") or "openmm"
+
+
+def _gpu_loop(engine: str, worker_id: str, job: dict):
     import subprocess
     try:
         subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], check=False)
@@ -115,10 +142,31 @@ def gpu_worker(worker_id: str, job: dict):
         print("nvidia-smi not found", flush=True)
     w = _worker()
     while job:
+        if _engine(job) != engine:
+            # The next job needs the other engine's image: hand it over and stop this container.
+            call = GPU_FUNCTIONS[_engine(job)].spawn(worker_id, job)
+            state["running_call"] = call.object_id
+            print(f"job {job['id']} needs {_engine(job)}: handed over ({call.object_id})", flush=True)
+            return
         if _take(w, worker_id, job):
             w.run_job(worker_id, job, None)      # reports progress and uploads results itself
         worker_id, job = _claim(w)                 # keep going while the queue has work
     print("queue empty, GPU container stopping", flush=True)
+
+
+@app.function(image=gpu_image, gpu=GPU, timeout=24 * 3600, secrets=[secret])
+def gpu_worker(worker_id: str, job: dict):
+    _gpu_loop("openmm", worker_id, job)
+
+
+GPU_FUNCTIONS = {"openmm": gpu_worker}
+
+if "gromacs" in ENGINES:
+    @app.function(image=gmx_image, gpu=GPU, cpu=4.0, memory=8192, timeout=24 * 3600, secrets=[secret])
+    def gpu_worker_gromacs(worker_id: str, job: dict):
+        _gpu_loop("gromacs", worker_id, job)
+
+    GPU_FUNCTIONS["gromacs"] = gpu_worker_gromacs
 
 
 @app.function(image=light_image, secrets=[secret], timeout=300,
@@ -139,9 +187,10 @@ def check_queue():
     if not job:
         print("queue empty", flush=True)
         return
-    call = gpu_worker.spawn(wid, job)
+    fn = GPU_FUNCTIONS.get(_engine(job), gpu_worker)
+    call = fn.spawn(wid, job)
     state["running_call"] = call.object_id
-    print(f"started job {job['id']} on {GPU} ({call.object_id})", flush=True)
+    print(f"started {_engine(job)} job {job['id']} on {GPU} ({call.object_id})", flush=True)
 
 
 @app.local_entrypoint()

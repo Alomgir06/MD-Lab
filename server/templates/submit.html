@@ -11,7 +11,7 @@
   <div class="choice">
     <label><input type="radio" name="engine" value="openmm" checked onchange="sync()"><span class="opt"><b>OpenMM</b><span>GPU-fast, AMBER ff14SB/ff19SB or CHARMM36, protein and protein-ligand, 2 or 4 fs.</span></span></label>
     {% if engines and engines.get('gromacs', {}).get('offered') %}
-    <label><input type="radio" name="engine" value="gromacs" onchange="sync()"><span class="opt"><b>GROMACS</b><span>The classic engine, AMBER99SB-ILDN, CHARMM27, AMBER03 or OPLS-AA. Protein systems; you also get .tpr/.top files.</span></span></label>
+    <label><input type="radio" name="engine" value="gromacs" onchange="sync()"><span class="opt"><b>GROMACS</b><span>The classic engine, AMBER99SB-ILDN, CHARMM27, AMBER03 or OPLS-AA. {% if engines.get('gromacs', {}).get('ligand') %}Protein and protein-ligand (ligand by ACPYPE/GAFF2, MM-GBSA by gmx_MMPBSA){% else %}Protein systems{% endif %}; you also get .tpr/.top files.</span></span></label>
     {% else %}
     <label class="opt-off"><input type="radio" disabled><span class="opt"><b>GROMACS</b><span>No GROMACS machine is connected at the moment, so this engine cannot be picked. Your OpenMM run gives the same measurements, and the input download includes GROMACS .mdp files if you want to run it yourself.</span></span></label>
     {% endif %}
@@ -40,9 +40,10 @@
     <div class="hint">SDF, MOL, MOL2, PDBQT (Vina output; the first pose is used) or PDB. Coordinates must match the protein file from the same docking run. Missing hydrogens are added for you.</div>
     <label>Ligand SMILES <span class="muted">(needed for PDBQT; recommended for PDB)</span></label><input type="text" name="ligand_smiles" maxlength="400" placeholder="e.g. CC(=O)Oc1ccccc1C(=O)O" value="{{ form.ligand_smiles if form and form.ligand_smiles else '' }}">
     <div class="hint">PDBQT and PDB files do not store double bonds or charges. With the SMILES we copy them exactly. A PDB ligand that has all its hydrogens can also work without it. SDF, MOL and MOL2 need no SMILES.</div>
-    <label>Ligand force field</label><select name="ligand_ff">{% for v,l in choices.ligand_ff %}<option value="{{v}}">{{l}}</option>{% endfor %}</select>
+    <div id="omm_ligff"><label>Ligand force field</label><select name="ligand_ff">{% for v,l in choices.ligand_ff %}<option value="{{v}}">{{l}}</option>{% endfor %}</select></div>
+    <div id="gmx_ligff" class="hint" style="display:none">With GROMACS the ligand gets GAFF2 parameters with AM1-BCC charges (ACPYPE), so pick AMBER99SB-ILDN or AMBER03 for the protein below. The charge is read from your file, so make sure its hydrogens and formal charges are right.</div>
   </div>
-  <div id="gmxnote" class="hint" style="display:none">GROMACS runs protein-only systems for now. For protein-ligand complexes choose OpenMM.</div>
+  <div id="gmxnote" class="hint" style="display:none">The GROMACS machine connected now runs protein-only systems. For protein-ligand complexes choose OpenMM.</div>
 </fieldset>
 <fieldset><legend>3. Simulation length</legend>
   <div class="row3">
@@ -82,12 +83,16 @@
 const Q={free_max:{{ quota.free_job_max_ns }},free_left:{{ quota.free_left_ns }},credit:{{ quota.credit_ns }},max:{{ quota.max_prod_ns }},pack:{{ quota.pack_ns }},price:{{ quota.pack_price_bdt }}};
 const okWater={amber14:["tip3p","opc","tip3pfb","spce"],amber19:["tip3p","opc","tip3pfb","spce"],charmm36:["tip3p","spce"],
  "amber99sb-ildn":["tip3p","spce","tip4p"],charmm27:["tip3p","tip4p"],amber03:["tip3p","spce"],oplsaa:["tip4p","spce","tip3p"]};
+const GMX_LIG={{ 'true' if engines and engines.get('gromacs', {}).get('ligand') else 'false' }}, GMX_LIG_FF=["amber99sb-ildn","amber03"];
 function eng(){return document.querySelector('input[name=engine]:checked').value;}
-function waters(){[['ff','water'],['gff','gwater']].forEach(([a,b])=>{const f=document.getElementById(a).value,w=document.getElementById(b);
+function waters(){const gl=eng()==='gromacs'&&document.querySelector('input[name=system_type]:checked').value==='protein_ligand',gf=document.getElementById('gff');
+  [...gf.options].forEach(o=>{o.disabled=gl&&!GMX_LIG_FF.includes(o.value)}); if(gf.selectedOptions[0].disabled) gf.value=GMX_LIG_FF[0];
+  [['ff','water'],['gff','gwater']].forEach(([a,b])=>{const f=document.getElementById(a).value,w=document.getElementById(b);
   [...w.options].forEach(o=>{o.disabled=!okWater[f].includes(o.value)}); if(w.selectedOptions[0].disabled) w.value=[...w.options].find(o=>!o.disabled).value;});}
 function sync(){const g=eng()==='gromacs';const pl=document.getElementById('st_pl');
-  if(g&&pl.checked){document.querySelector('input[name=system_type][value=protein]').checked=true;}
-  pl.disabled=g; document.getElementById('gmxnote').style.display=g?'block':'none';
+  if(g&&!GMX_LIG&&pl.checked){document.querySelector('input[name=system_type][value=protein]').checked=true;}
+  pl.disabled=g&&!GMX_LIG; document.getElementById('gmxnote').style.display=g&&!GMX_LIG?'block':'none';
+  document.getElementById('omm_ligff').style.display=g?'none':''; document.getElementById('gmx_ligff').style.display=g?'block':'none';
   ['ommff','ommw'].forEach(i=>document.getElementById(i).style.display=g?'none':'');['gmxff','gmxw'].forEach(i=>document.getElementById(i).style.display=g?'':'none');
   document.getElementById('ligbox').style.display=document.querySelector('input[name=system_type]:checked').value==='protein_ligand'?'block':'none';
   waters(); tier();}

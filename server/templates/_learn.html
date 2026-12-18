@@ -626,6 +626,9 @@ anchor, and a good residue to keep when you modify the ligand.</li>
 interactions strongly, so charged residues look far more important here than they are in water, and nothing here
 includes desolvation or entropy. Read it as a ranking of the pocket, and never report a per-residue number as a
 contribution to the affinity.</p>
+<p>GROMACS runs compute this chart differently: gmx_MMPBSA splits the MM-GBSA binding energy itself among the
+residues within 6 Å of the ligand (van der Waals, electrostatics and solvation), so there the bars include
+desolvation, and the figure caption says which method was used.</p>
 </article>
 
 <article class="learn-card" id="learn-mmgbsa">
@@ -641,7 +644,8 @@ GBn2 implicit solvent model in OpenMM, with no cutoff:</p>
 <div class="formula">ΔG<sub>bind</sub> ≈ E<sub>complex</sub> − E<sub>protein</sub> − E<sub>ligand</sub></div>
 <p>Each E is the molecular mechanics energy plus the implicit solvation energy. The plot shows ΔG per frame and the mean
 ± standard deviation, in kJ/mol (the job page also shows it in kcal/mol; 1 kcal = 4.184 kJ). It is available with the AMBER
-protein force fields.</p>
+protein force fields. GROMACS runs use gmx_MMPBSA instead (generalised Born model igb 5, 0.15 M salt) on the same
+kind of frame set, and report the result in the same units.</p>
 <h5>How to read it</h5>
 <ul>
 <li><b>More negative</b> values mean stronger predicted binding.</li>

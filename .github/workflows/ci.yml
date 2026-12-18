@@ -52,3 +52,9 @@ jobs:
 
       - name: Analysis tests
         run: python tests/test_analysis.py
+
+      - name: Engine and queue tests
+        run: python tests/test_engines.py
+
+      - name: GROMACS pipeline tests (topology, index and gmx_MMPBSA parsing)
+        run: python tests/test_gromacs.py

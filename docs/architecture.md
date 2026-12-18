@@ -36,7 +36,9 @@ Sample results, the team photo and other large media are uploaded the same way a
 - Rate limits (`rate_log`): signups and job submissions per hour, and failed logins per address and per IP.
   They fail open, so a database hiccup never locks anybody out.
 - Job form validates inputs, counts free and paid nanoseconds, and queues the job.
-- Paid jobs are claimed first; GROMACS jobs only go to workers that report GROMACS. The submit form offers
+- Paid jobs are claimed first; GROMACS jobs only go to workers that report GROMACS, and protein-ligand jobs
+  only to workers that list that engine in `ligand_engines` (older workers' `"ligand": true` means OpenMM).
+  GROMACS complexes need an AMBER protein force field and always use GAFF2 for the ligand. The submit form offers
   an engine only when some worker has registered it (`engine_availability()`, cached for a minute), so
   nobody can queue a run that nothing can pick up.
 - Failed runs are refunded in full; cancelled runs get the unused share back.
@@ -58,7 +60,7 @@ Sample results, the team photo and other large media are uploaded the same way a
 | `worker.py` | Main loop: register, claim, download inputs, run, upload results, report capabilities |
 | `convert.py` | Turns any accepted upload format into `protein.pdb`/`.cif` and a protonated `ligand.sdf` |
 | `pipeline.py` | OpenMM protocol (PDBFixer, OpenFF/GAFF ligands, solvation, NVT, NPT, production) |
-| `pipeline_gromacs.py` | GROMACS protocol (pdb2gmx → EM → NVT → NPT → production) |
+| `pipeline_gromacs.py` | GROMACS protocol (pdb2gmx → ACPYPE ligand → EM → NVT → NPT → production → gmx_MMPBSA) |
 | `analysis.py` | MDTraj analysis: 20+ plots (PNG at 300 dpi + PDF/SVG), CSV data, structures, PDF report, convergence check, protein-ligand interaction fingerprint |
 | `modal_worker.py` | Runs the worker on Modal GPUs, started automatically when jobs are queued |
 | `environment.yml` | Conda environment for a self-hosted worker |

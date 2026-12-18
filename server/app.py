@@ -124,6 +124,7 @@ WATER_OK = {"amber14": {"tip3p", "opc", "tip3pfb", "spce"}, "amber19": {"tip3p",
             "charmm36": {"tip3p", "spce"}}
 GMX_WATER_OK = {"amber99sb-ildn": {"tip3p", "spce", "tip4p"}, "charmm27": {"tip3p", "tip4p"},
                 "amber03": {"tip3p", "spce"}, "oplsaa": {"tip4p", "spce", "tip3p"}}
+GMX_LIGAND_FF = ("amber99sb-ildn", "amber03")  # GAFF2 ligands pair with AMBER protein force fields
 
 app = FastAPI(title="MD Lab", docs_url=None, redoc_url=None)
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -584,7 +585,7 @@ def engine_availability(force=False):
     if cached and not force and time.time() - age < 60:
         return cached
     mode = (settings().get("engines_offered") or "auto").strip().lower()
-    out = {e: {"offered": False, "online": False, "last_seen": None} for e in ALL_ENGINES}
+    out = {e: {"offered": False, "online": False, "last_seen": None, "ligand": False} for e in ALL_ENGINES}
     fresh = iso(now() - dt.timedelta(minutes=5))
     try:
         with db() as c:
@@ -599,6 +600,8 @@ def engine_availability(force=False):
         for e in (caps.get("engines") or ["openmm"]):
             if e in out:
                 out[e]["offered"] = True
+                if e in worker_ligand_engines(caps):
+                    out[e]["ligand"] = True
                 if (w["last_seen"] or "") >= fresh:
                     out[e]["online"] = True
                 if (w["last_seen"] or "") > (out[e]["last_seen"] or ""):
@@ -607,8 +610,18 @@ def engine_availability(force=False):
         listed = {x.strip() for x in mode.split(",")}
         for e in out:
             out[e]["offered"] = e in listed
+            if e in listed and e == "openmm":
+                out[e]["ligand"] = True
     _ENGINES_CACHE = (time.time(), out)
     return out
+
+
+def worker_ligand_engines(caps: dict) -> list:
+    """Engines this worker can run protein-ligand jobs with. Newer workers list them in "ligand_engines";
+    older ones only said "ligand": true, which meant OpenMM (their GROMACS path was protein-only)."""
+    if isinstance(caps.get("ligand_engines"), list):
+        return [e for e in caps["ligand_engines"] if e in ALL_ENGINES]
+    return ["openmm"] if caps.get("ligand") else []
 
 
 def engines_offered():
@@ -895,13 +908,13 @@ def home(request: Request):
 
 @app.get("/help", response_class=HTMLResponse)
 def help_page(request: Request):
-    return render(request, "help.html")
+    return render(request, "help.html", engines=engine_availability())
 
 
 @app.get("/help/bn", response_class=HTMLResponse)
 def help_page_bn(request: Request):
     """The same guide in Bengali, shorter, for students who read Bengali more easily."""
-    return render(request, "help_bn.html", page_lang="bn")
+    return render(request, "help_bn.html", page_lang="bn", engines=engine_availability())
 
 
 @app.get("/guide")
@@ -1315,10 +1328,16 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
                              f"in the queue for nothing. Please choose "
                              f"{'OpenMM' if engine == 'gromacs' else 'GROMACS'} instead.")
         if engine == "gromacs":
-            if system_type != "protein":
-                raise ValueError("GROMACS runs protein-only systems for now. Choose OpenMM for protein-ligand.")
             if gmx_forcefield not in GMX_WATER_OK or gmx_water not in GMX_WATER_OK[gmx_forcefield]:
                 raise ValueError("This water model is not available with the chosen GROMACS force field")
+            if system_type == "protein_ligand":
+                if gmx_forcefield not in GMX_LIGAND_FF:
+                    raise ValueError("GROMACS protein-ligand runs use GAFF2 for the ligand, which pairs with an AMBER "
+                                     "protein force field. Choose AMBER99SB-ILDN or AMBER03, or use OpenMM.")
+                if not engine_availability().get("gromacs", {}).get("ligand"):
+                    raise ValueError("The connected GROMACS machine can't set up ligands yet, so this run would wait "
+                                     "in the queue for nothing. Choose a protein-only run or OpenMM.")
+                ligand_ff = "gaff-2.11"  # GROMACS ligands are parametrised with GAFF2 + AM1-BCC (ACPYPE)
             forcefield, water = gmx_forcefield, gmx_water
         elif forcefield not in WATER_OK or water not in WATER_OK[forcefield]:
             raise ValueError("This water model is not available with the chosen force field")
@@ -3243,11 +3262,16 @@ async def worker_claim(request: Request):
         caps = json.loads(w["capabilities"] or "{}")
         engines = [e for e in (body.get("engines") or caps.get("engines") or ["openmm"]) if e in ("openmm", "gromacs")]
         sql = "SELECT * FROM jobs WHERE status='queued' AND COALESCE(engine,'openmm') IN (%s)" % ",".join("?" * len(engines))
-        if not caps.get("ligand"):
+        lig = [e for e in worker_ligand_engines(caps) if e in engines]
+        args = list(engines)
+        if lig:
+            sql += " AND (system_type='protein' OR COALESCE(engine,'openmm') IN (%s))" % ",".join("?" * len(lig))
+            args += lig
+        else:
             sql += " AND system_type='protein'"
         # paid runs first, then oldest
         j = c.execute(sql + " ORDER BY CASE billing WHEN 'paid' THEN 0 ELSE 1 END, created_at LIMIT 1",
-                      engines).fetchone()
+                      args).fetchone()
         if not j:
             return Response(status_code=204)
         c.execute("UPDATE jobs SET status='running', stage='starting', worker_id=?, started_at=?, last_update=? "

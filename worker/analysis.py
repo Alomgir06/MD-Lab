@@ -739,6 +739,17 @@ def a_interactions(F, traj, out):
            "interactions.csv")
 
 
+def _energy_method(F) -> dict:
+    """Titles and captions for the energy figures. The OpenMM pipeline uses the defaults below; another
+    engine (GROMACS with gmx_MMPBSA) writes energy_method.json to describe its own method."""
+    try:
+        with open(F.path("energy_method.json")) as f:
+            m = json.load(f)
+        return {k: str(v) for k, v in m.items() if isinstance(v, str)}
+    except Exception:
+        return {}
+
+
 def a_residue_energy(F, out):
     """Bar chart of the per-residue interaction energies the pipeline wrote, if it did."""
     p = F.path("residue_energy.csv")
@@ -754,14 +765,17 @@ def a_residue_energy(F, out):
     fig, ax = plt.subplots(figsize=(7.0, 3.2))
     ax.bar(names, mean, yerr=sd, color=C1, error_kw={"lw": 0.8, "ecolor": "#334155"})
     ax.axhline(0, color="#334155", lw=0.8)
-    ax.set_ylabel("Interaction energy (kJ/mol)")
-    ax.set_title("Per-residue interaction energy with the ligand")
+    m = _energy_method(F)
+    ax.set_ylabel(m.get("residue_ylabel", "Interaction energy (kJ/mol)"))
+    ax.set_title(m.get("residue_title", "Per-residue interaction energy with the ligand"))
     plt.setp(ax.get_xticklabels(), rotation=60, ha="right", fontsize=7)
     out["residue_energy_best"] = names[0] if names else ""
-    F.save(fig, "residue_energy.png", "Per-residue interaction energy", "Ligand",
-           "Coulomb plus Lennard-Jones energy between each residue and the ligand, averaged over the MM-GBSA frames, "
-           "with the spread as error bars. More negative means a stronger pull. This is a gas-phase interaction "
-           "energy, so read it as a ranking of the pocket and not as a split of the binding free energy.",
+    F.save(fig, "residue_energy.png", m.get("residue_name", "Per-residue interaction energy"), "Ligand",
+           m.get("residue_caption",
+                 "Coulomb plus Lennard-Jones energy between each residue and the ligand, averaged over the MM-GBSA "
+                 "frames, with the spread as error bars. More negative means a stronger pull. This is a gas-phase "
+                 "interaction energy, so read it as a ranking of the pocket and not as a split of the binding free "
+                 "energy."),
            "residue_energy.csv")
 
 
@@ -784,10 +798,12 @@ def a_mmgbsa(F, out):
                label=f"Mean {dg.mean():.1f} kJ/mol (SD {dg.std():.1f}, error on the mean {sem:.1f})")
     ax.set_xlabel("Time (ns)")
     ax.set_ylabel("ΔG bind (kJ/mol)")
-    ax.set_title("MM-GBSA binding energy (GBn2, no entropy)")
+    m = _energy_method(F)
+    ax.set_title(m.get("mmgbsa_title", "MM-GBSA binding energy (GBn2, no entropy)"))
     ax.legend(fontsize=8)
     F.save(fig, "mmgbsa.png", "MM-GBSA binding energy", "Ligand",
-           "Single-trajectory MM-GBSA estimate per frame. Use it to compare ligands, not as an absolute affinity.",
+           m.get("mmgbsa_caption", "Single-trajectory MM-GBSA estimate per frame. Use it to compare ligands, "
+                                   "not as an absolute affinity."),
            "mmgbsa.csv")
 
 

@@ -62,10 +62,18 @@
         complex, use the receptor and the ligand pose from the <b>same docking run</b> (SDF, MOL, MOL2, PDBQT or PDB),
         so their coordinates match.</p></div></li>
     <li class="reveal"><span class="tdot">3</span><div><h4>Choose the engine</h4>
+      {% set gmx_on = engines and engines.get('gromacs', {}).get('offered') %}
+      {% if gmx_on %}
+      <p>Pick <b>OpenMM</b> or <b>GROMACS</b>. Both run on a GPU with the same protocol and give the same figures and
+        report. GROMACS also gives you its own <code>.tpr</code>, <code>.top</code>, <code>.mdp</code> and
+        <code>.log</code> files{% if engines.gromacs.ligand %}, and for a complex it builds the ligand with ACPYPE (GAFF2,
+        AM1-BCC charges) and computes MM-GBSA with gmx_MMPBSA{% endif %}. See <a href="#compare">how the two compare</a>.</p></div></li>
+      {% else %}
       <p>Runs here use <b>OpenMM</b> on a GPU. GROMACS is built into MD Lab but needs a GROMACS machine connected,
         and there is none at the moment, so the form offers OpenMM. Every run comes with the input files and a
         ready-to-run script, and GROMACS <code>.mdp</code> files, if you would rather repeat it yourself.
         See <a href="#compare">how the two compare</a>.</p></div></li>
+      {% endif %}
     <li class="reveal"><span class="tdot">4</span><div><h4>Describe the system</h4>
       <p>Give the job a name and choose <i>Protein in water</i> or <i>Protein-ligand complex</i>. For a PDBQT ligand, paste
         its SMILES so double bonds and charges are exact (recommended for PDB ligands too). Choose the ligand force
@@ -196,8 +204,10 @@ sim.step(500000)                                          <span class="c"># 1 ns
 <section id="gromacs" class="doc-sec">
   <div class="kicker">4 · Engine</div>
   <h2><span class="eng-badge gmx">GROMACS</span> How GROMACS works</h2>
+  {% if not (engines and engines.get('gromacs', {}).get('offered')) %}
   <div class="note">No GROMACS machine is connected to MD Lab at the moment, so runs here use OpenMM. This section is
     here because the protocol is the same and because the input download gives you GROMACS <code>.mdp</code> files.</div>
+  {% endif %}
   <p>GROMACS is one of the most widely used MD packages, first developed at the University of Groningen and now
     developed mainly in Sweden (KTH and Uppsala). It is free and open source, written in highly optimized C++ for CPUs
     and GPUs. Unlike OpenMM, GROMACS is a set of command-line tools run as <code>gmx &lt;tool&gt;</code>, and each step
@@ -232,6 +242,10 @@ gmx grompp -f md.mdp -c npt.gro -t npt.cpt -p topol.top -o md.tpr  &amp;&amp;  g
 <span class="c"># 9. remove jumps across the periodic box, centre the protein, read energies</span>
 gmx trjconv -s md.tpr -f md.xtc -o md_center.xtc -pbc mol -center
 gmx energy -f md.edr -o energy.xvg</code></pre>
+  <p>For a <b>protein-ligand complex</b>, MD Lab adds the ligand between steps 1 and 2: ACPYPE builds its GAFF2
+    topology with AM1-BCC charges (<code>acpype -i ligand.sdf -c bcc -a gaff2</code>), the ligand is added to the
+    coordinates and to <code>topol.top</code>, and after production gmx_MMPBSA estimates the binding energy and the
+    contribution of each nearby residue.</p>
   <p><b>grompp</b> (the GROMACS pre-processor) checks and combines the coordinates, topology and parameters into a
     <code>.tpr</code>; <b>mdrun</b> runs the simulation and uses the GPU automatically when one is available;
     <b>trjconv</b> and <b>energy</b> prepare the output for analysis. MD Lab runs exactly this sequence for you.</p>
@@ -244,6 +258,10 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
     <li><span>NPT</span>Half the equilibration time, C-rescale barostat (τ = 2 ps, compressibility 4.5 × 10⁻⁵ bar⁻¹), restraints on.</li>
     <li><span>Production</span>Unrestrained NPT, PME, 1.0 nm Coulomb and van der Waals cutoffs, LINCS on bonds to H, 2 fs
       (4 fs with mass repartitioning on GROMACS 2024 or newer). Protein frames are saved to <code>.xtc</code>.</li>
+    <li><span>Ligand</span>GAFF2 with AM1-BCC charges from ACPYPE (AmberTools); the net charge comes from your file.
+      Use AMBER99SB-ILDN or AMBER03 for the protein so the two force fields match.</li>
+    <li><span>MM-GBSA</span>gmx_MMPBSA, generalised Born (igb 5), 0.15 M salt, up to 100 frames, no entropy term,
+      with a per-residue split for residues within 6 Å of the ligand.</li>
     <li><span>You receive</span><code>gromacs_md.tpr</code>, <code>gromacs_topol.top</code>, <code>gromacs_md.mdp</code> and
       <code>gromacs_md.log</code>, so you can report every parameter (for example with <code>gmx dump -s gromacs_md.tpr</code>).</li>
   </ul>
@@ -257,13 +275,15 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
     what your project needs.</p>
   <div class="table-wrap reveal"><table class="ftable compare">
     <tr><th></th><th><span class="eng-badge omm">OpenMM</span></th><th><span class="eng-badge gmx">GROMACS</span></th></tr>
-    <tr><td>Systems in MD Lab</td><td>Protein and protein-ligand</td><td>Protein</td></tr>
+    <tr><td>Systems in MD Lab</td><td>Protein and protein-ligand</td><td>Protein and protein-ligand (AMBER force fields)</td></tr>
+    <tr><td>Ligand parameters</td><td>OpenFF 2.1 or GAFF 2.11</td><td>GAFF2 with AM1-BCC charges (ACPYPE)</td></tr>
     <tr><td>Protein force fields</td><td>AMBER ff14SB, ff19SB, CHARMM36</td><td>AMBER99SB-ILDN, CHARMM27, AMBER03, OPLS-AA/L</td></tr>
     <tr><td>Water models</td><td>TIP3P, TIP3P-FB, OPC, SPC/E</td><td>TIP3P, SPC/E, TIP4P</td></tr>
     <tr><td>Box</td><td>Cubic</td><td>Rhombic dodecahedron (less water, faster)</td></tr>
     <tr><td>Thermostat · barostat</td><td>Langevin middle · Monte Carlo</td><td>V-rescale · C-rescale</td></tr>
-    <tr><td>Extra output</td><td>MM-GBSA binding energy for complexes</td><td><code>.tpr</code>, <code>.top</code>, <code>.mdp</code>, <code>.log</code> files</td></tr>
-    <tr><td>Choose it when</td><td>You have a docked ligand, or want speed on GPU</td><td>Your supervisor, lab or journal expects GROMACS</td></tr>
+    <tr><td>MM-GBSA for complexes</td><td>OpenMM GBn2</td><td>gmx_MMPBSA (GB igb 5) with per-residue decomposition</td></tr>
+    <tr><td>Extra output</td><td>A ready-to-run OpenMM script</td><td><code>.tpr</code>, <code>.top</code>, <code>.mdp</code>, <code>.log</code> files</td></tr>
+    <tr><td>Choose it when</td><td>You want the fastest GPU runs</td><td>Your supervisor, lab or journal expects GROMACS</td></tr>
   </table></div>
 </section>
 
@@ -311,11 +331,13 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
   </div>
 
   <div class="flow" id="wf-gmx" data-flow hidden>
-    <div class="fnode s-in"><span class="tag">Input</span><b>Your protein</b><small>PDB ID from RCSB, or a PDB · CIF · PQR · GRO · PDBQT file (protein only)</small></div>
+    <div class="fnode s-in"><span class="tag">Input</span><b>Your protein, and the ligand if any</b><small>PDB ID from RCSB, or a PDB · CIF · PQR · GRO · PDBQT file · docked ligand as SDF · MOL · MOL2 · PDBQT · PDB</small></div>
     <div class="fline"></div>
     <div class="fnode s-prep"><span class="tag">Prepare</span><b>Convert and clean</b><small>Convert to PDB · PDBFixer fills gaps ≤ 10 residues and missing atoms</small><code>PDBFixer</code></div>
     <div class="fline"></div>
     <div class="fnode s-prep"><span class="tag">Topology</span><b>Build the topology</b><small>Force field + water, hydrogens rebuilt → .gro, topol.top, posre.itp</small><code>gmx pdb2gmx -ignh</code></div>
+    <div class="fline"></div>
+    <div class="fnode s-prep"><span class="tag">Ligand</span><b>Parametrise the ligand</b><small>GAFF2 atom types, AM1-BCC charges → LIG.itp, added to the coordinates and topol.top (complexes only)</small><code>ACPYPE</code></div>
     <div class="fline"></div>
     <div class="fnode s-prep"><span class="tag">Box</span><b>Define the box</b><small>Centre the protein · rhombic dodecahedron · your padding</small><code>gmx editconf</code></div>
     <div class="fline"></div>
@@ -333,7 +355,7 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
     <div class="fline"></div>
     <div class="fnode s-prod"><span class="tag">Post-process</span><b>Fix periodic images</b><small>Make molecules whole, centre the protein, extract energies</small><code>gmx trjconv · gmx energy</code></div>
     <div class="fline"></div>
-    <div class="fnode s-ana"><span class="tag">Analysis</span><b>20+ analyses</b><small>The same MDTraj analysis as OpenMM, so both engines give the same figures</small><code>MDTraj</code></div>
+    <div class="fnode s-ana"><span class="tag">Analysis</span><b>20+ analyses</b><small>The same MDTraj analysis as OpenMM, so both engines give the same figures · MM-GBSA with per-residue split for complexes</small><code>MDTraj · gmx_MMPBSA</code></div>
     <div class="fline"></div>
     <div class="fnode s-out"><span class="tag">Results</span><b>Figures, data, report and GROMACS files</b><small>All figures and data · structures · XTC · PDF report · .tpr, .top, .mdp, .log</small></div>
   </div>
@@ -387,7 +409,7 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
   <div class="kicker">10 · FAQ</div>
   <h2>Frequently asked questions</h2>
   <div class="faq">
-    <details><summary>Which engine should I choose?</summary><p>Both give standard, publishable results. OpenMM is faster on GPUs and supports protein-ligand complexes here. Choose GROMACS if your supervisor or paper expects GROMACS files (.tpr, .top). See <a href="#compare">the comparison</a>.</p></details>
+    <details><summary>Which engine should I choose?</summary><p>Both give standard, publishable results. OpenMM is usually faster on GPUs. Both run protein-ligand complexes (GROMACS with an AMBER force field). Choose GROMACS if your supervisor or paper expects GROMACS files (.tpr, .top). See <a href="#compare">the comparison</a>.</p></details>
     <details><summary>How long should my simulation be?</summary><p>Long enough for the property you study to settle. RMSD and Rg usually settle within a few ns for small, stable proteins; ligand stability and conformational changes need longer, often 50–100 ns, ideally with replicas.</p></details>
     <details><summary>My job failed. What now?</summary><p>Open the job page: the log shows the step that failed and why. Common causes are missing residues at the termini, unusual residues or a ligand whose bond orders could not be worked out (add its SMILES). Paid time is returned automatically when a run fails. If you are stuck, <a href="#contact">contact us</a>.</p></details>
     <details><summary>Can I continue a run?</summary><p>Not yet. Start a new run with the length you need.</p></details>

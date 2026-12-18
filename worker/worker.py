@@ -79,11 +79,15 @@ def capabilities():
         except Exception:
             gpu = "NVIDIA GPU"
     engines = ["openmm"]
+    ligand_engines = ["openmm"] if ligand else []
     gmx = os.environ.get("MDLAB_GMX", "gmx")
     if shutil.which(gmx) and os.environ.get("MDLAB_DISABLE_GROMACS") != "1":
         engines.append("gromacs")
-    return {"platforms": plats, "ligand": ligand, "gpu": gpu, "openmm": mm.__version__, "engines": engines,
-            "host": socket.gethostname(), "os": platform.platform()}
+        import pipeline_gromacs
+        if pipeline_gromacs.ligand_tools_available():  # ACPYPE (with AmberTools) for GAFF2 ligands
+            ligand_engines.append("gromacs")
+    return {"platforms": plats, "ligand": ligand, "ligand_engines": ligand_engines, "gpu": gpu,
+            "openmm": mm.__version__, "engines": engines, "host": socket.gethostname(), "os": platform.platform()}
 
 
 def run_job(worker_id, job, platform_name):

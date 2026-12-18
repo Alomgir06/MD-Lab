@@ -272,6 +272,21 @@ F, out = Figs(WORK), {}
 an.a_residue_energy(F, out)
 check("the per-residue chart is written", os.path.exists(F.path("residue_energy.png")))
 check("the strongest residue is reported", out.get("residue_energy_best") == "PHE14", out)
+check("the default caption describes the gas-phase interaction energy", "gas-phase" in F.items[0]["caption"])
+with open(os.path.join(WORK, "energy_method.json"), "w") as fh:
+    fh.write('{"residue_name": "Per-residue energy decomposition", "residue_caption": "From gmx_MMPBSA.", '
+             '"mmgbsa_caption": "MM-GBSA from gmx_MMPBSA."}')
+with open(os.path.join(WORK, "mmgbsa.csv"), "w") as fh:
+    fh.write("time_ns,dG_bind_kJmol\n0.1,-40\n0.2,-44\n0.3,-38\n0.4,-42\n")
+F, out = Figs(WORK), {}
+an.a_residue_energy(F, out)
+an.a_mmgbsa(F, out)
+check("another engine's method replaces the per-residue caption",
+      F.items[0]["caption"] == "From gmx_MMPBSA." and F.items[0]["title"] == "Per-residue energy decomposition")
+check("another engine's method replaces the MM-GBSA caption", F.items[1]["caption"] == "MM-GBSA from gmx_MMPBSA.")
+check("the MM-GBSA mean is the same either way", abs(out.get("mmgbsa_dG_mean_kJmol", 0) + 41) < 1e-9, out)
+os.remove(os.path.join(WORK, "energy_method.json"))
+os.remove(os.path.join(WORK, "mmgbsa.csv"))
 os.remove(os.path.join(WORK, "residue_energy.csv"))
 F, out = Figs(WORK), {}
 an.a_residue_energy(F, out)
