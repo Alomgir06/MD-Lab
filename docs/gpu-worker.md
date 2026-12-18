@@ -15,7 +15,7 @@
 pip install modal
 modal setup                          # sign in in the browser
 # Modal dashboard → Secrets → Create → Custom, name: mdlab
-#   MDLAB_SERVER       = https://mdlab-bd.vercel.app
+#   MDLAB_SERVER       = https://www.mdlabbd.com
 #   MDLAB_WORKER_TOKEN = (same value as in Vercel)
 cd worker
 modal deploy modal_worker.py         # turns on the automatic check
@@ -30,7 +30,7 @@ Faster GPU: `export MDLAB_MODAL_GPU=L4` (or `A10`) before `modal deploy`.
 ```bash
 cd worker
 conda env create -f environment.yml && conda activate mdlab-worker
-export MDLAB_SERVER=https://mdlab-bd.vercel.app
+export MDLAB_SERVER=https://www.mdlabbd.com
 export MDLAB_WORKER_TOKEN=<same token as the site>
 python worker.py --name lab-rtx3060          # runs forever, one job at a time
 ```

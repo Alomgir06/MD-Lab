@@ -12,7 +12,7 @@ Setup (on your own computer, inside this folder):
     pip install modal
     modal setup                         # sign in to your Modal account in the browser
     # Modal dashboard -> Secrets -> Create new secret -> Custom, name: mdlab
-    #   MDLAB_SERVER        = https://mdlab-bd.vercel.app
+    #   MDLAB_SERVER        = https://www.mdlabbd.com
     #   MDLAB_WORKER_TOKEN  = (value of MDLAB_WORKER_TOKEN in Vercel)
     modal deploy modal_worker.py        # turns on the automatic check
     modal run modal_worker.py           # optional: check the queue right now

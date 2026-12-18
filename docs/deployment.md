@@ -4,7 +4,7 @@
 
 | Part | Where | Notes |
 |---|---|---|
-| Website | Vercel project `md-lab`, region `bom1` | https://mdlab-bd.vercel.app (also md-lab-seven.vercel.app) |
+| Website | Vercel project `md-lab`, region `bom1` | https://www.mdlabbd.com (mdlabbd.com redirects here; the Vercel aliases mdlab-bd.vercel.app and md-lab-seven.vercel.app still work) |
 | Database and file store | Supabase project `md-lab`, schema `mdlab` | pooler on port 6543 |
 | GPU worker | Modal app `mdlab-worker` | NVIDIA T4, checks the queue every 10 minutes |
 
@@ -38,7 +38,7 @@ A full template is in [`.env.example`](../.env.example).
 python3 tools/make_code_bundle.py /tmp/mdlab-code-N.zip     # prints the sha256
 # 2. Vercel → md-lab → Settings → Environment Variables: set MDLAB_CODE_SHA256 to that value
 # 3. Redeploy (Deployments → … → Redeploy)
-# 4. Open https://mdlab-bd.vercel.app/setup/code and upload /tmp/mdlab-code-N.zip
+# 4. Open https://www.mdlabbd.com/setup/code and upload /tmp/mdlab-code-N.zip
 ```
 
 The bundle is deterministic: the same `server/` always gives the same sha256.

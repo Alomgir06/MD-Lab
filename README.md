@@ -6,7 +6,7 @@
 <p align="center"><em>From Molecular Simulation to Scientific Discovery</em></p>
 
 <p align="center">
-  <a href="https://mdlab-bd.vercel.app">Live site</a> ·
+  <a href="https://www.mdlabbd.com">Live site</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="docs/deployment.md">Deployment</a> ·
   <a href="docs/gpu-worker.md">GPU worker</a> ·
@@ -119,7 +119,7 @@ restraints) → NPT (C-rescale) → production (V-rescale, C-rescale, PME, LINCS
 
 ## Status (December 2026)
 
-- Live at **https://mdlab-bd.vercel.app** (Vercel, region bom1; database on Supabase Postgres).
+- Live at **https://www.mdlabbd.com** (Vercel, region bom1; database on Supabase Postgres).
 - GPU worker deployed on **Modal** (NVIDIA T4): checks the queue every 10 minutes, starts one GPU container,
   drains the queue and stops.
 - Tested end to end on CPU (OpenMM 8.6.1, GROMACS 2023.3); the Modal GPU worker is deployed.
@@ -142,4 +142,4 @@ python tests/test_formats.py p.pdb                               # 15 checks: ev
 ## Contact
 
 **MD Lab**, founded by [Alomgir Hossain](https://alomgir-h.netlify.app/), University of Rajshahi, Bangladesh.
-Email: mdlabbd3@gmail.com · Website: https://mdlab-bd.vercel.app
+Email: mdlabbd3@gmail.com · Website: https://www.mdlabbd.com
