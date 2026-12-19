@@ -688,7 +688,12 @@ def send_mail(to: str, subject: str, text: str, html: str | None = None) -> tupl
                 payload["reply_to"] = MAIL_REPLY_TO
             req = urllib.request.Request(
                 "https://api.resend.com/emails", data=json.dumps(payload).encode(),
-                headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"})
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json",
+                         "Accept": "application/json",
+                         # Resend's API sits behind Cloudflare, which answers the default
+                         # "Python-urllib/3.x" agent with 403 "error code: 1010". Naming the site
+                         # identifies the caller properly and the request goes through.
+                         "User-Agent": "MDLab/1.0 (+https://www.mdlabbd.com)"})
             with urllib.request.urlopen(req, timeout=15) as r:
                 r.read(4096)
         else:
