@@ -177,6 +177,17 @@ t = csrf("/admin")
 r = c.post("/admin/settings", data={"csrf": t, "require_verified_email": "banana"})
 check("a bad choice is refused", r.status_code == 400, r.status_code)
 
+# the test-mail button writes to the admin's own address and nowhere else
+check("test mail button on the page", "/admin/mail/test" in c.get("/admin").text)
+sent.clear()
+t = csrf("/admin")
+r = c.post("/admin/mail/test", data={"csrf": t}, follow_redirects=False)
+check("test mail sends", r.status_code == 303 and "msg=" in r.headers.get("location", ""),
+      (r.status_code, r.headers.get("location")))
+check("test mail goes to the admin", len(sent) == 1 and sent[0][0] == "admin@example.com", sent)
+r = c.post("/admin/mail/test", data={"csrf": "wrong"}, follow_redirects=False)
+check("test mail needs the csrf token", r.status_code in (400, 403), r.status_code)
+
 
 # --- a finished job, its share link, and the input bundle
 print("-- jobs, sharing and input files --")

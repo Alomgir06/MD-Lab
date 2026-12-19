@@ -2227,7 +2227,7 @@ def admin_stats():
 
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin(request: Request):
+def admin(request: Request, msg: str = "", err: str = ""):
     require_admin(request)
     cleanup_old_results()
     with db() as c:
@@ -2251,13 +2251,45 @@ def admin(request: Request):
     mail = {"on": mail_enabled(), "via": "Resend" if RESEND_API_KEY else (SMTP_HOST or "nothing"),
             "from": MAIL_FROM, "log": mail_log}
     return render(request, "admin.html", s=admin_stats(), jobs=jobs, users=users, workers=wk, payments=payments,
-                  pay_cfg=payment_config(), inquiries=inquiries, store=storage_state(), mail=mail)
+                  pay_cfg=payment_config(), inquiries=inquiries, store=storage_state(), mail=mail,
+                  msg=msg[:300], err=err[:300])
 
 
 @app.get("/api/admin/stats")
 def admin_stats_api(request: Request):
     require_admin(request)
     return admin_stats()
+
+
+@app.post("/admin/mail/test")
+async def admin_mail_test(request: Request):
+    """Send one message to the admin's own address, so a new provider can be checked in one click.
+    It only ever writes to the signed-in admin, so the page cannot be used to send mail to anyone else."""
+    u = require_admin(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf", ""))
+
+    def back(key, text):
+        return RedirectResponse(f"/admin?{key}=" + urllib.parse.quote(text) + "#storage", status_code=303)
+
+    if not mail_enabled():
+        return back("err", "No email provider is set up yet, so nothing was sent. Add MDLAB_RESEND_API_KEY "
+                           "(or the SMTP settings) and deploy again.")
+    if not rate_ok("mail_test", str(u["id"]), 5, 60):
+        return back("err", "Five test messages in an hour is the limit. Please try again later.")
+    ok, err = send_mail(u["email"], "MD Lab test message",
+                        "This is a test message from your MD Lab admin page.\n\n"
+                        f"Sending works, so password reset, address confirmation and the run notices "
+                        f"will reach people. It was sent from {_mail_address(MAIL_FROM)}.\n",
+                        mail_page("Sending works",
+                                  ["This is a test message from your MD Lab admin page.",
+                                   "Password reset, address confirmation and the run notices will reach people.",
+                                   f"It was sent from {_mail_address(MAIL_FROM)}."],
+                                  ("Open MD Lab", PUBLIC_URL)))
+    if ok:
+        return back("msg", f"Test message sent to {u['email']}. If it is not in the inbox in a minute, "
+                           "look in the spam folder.")
+    return back("err", f"The provider refused the message: {err}")
 
 
 NUMERIC_SETTINGS = ["free_job_max_ns", "free_monthly_ns", "pack_ns", "pack_price_bdt", "first_purchase_discount_pct",

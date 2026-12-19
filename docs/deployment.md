@@ -66,14 +66,33 @@ linking.
 Cloudflare Email Routing receives mail at `contact@mdlabbd.com` but cannot send, so sending needs a provider.
 Set **one** of these on Vercel and redeploy; nothing else changes:
 
-- `MDLAB_RESEND_API_KEY` — Resend, whose free tier covers a student server. Verify `mdlabbd.com` there first
-  (it adds a DKIM record in Cloudflare DNS).
+- `MDLAB_RESEND_API_KEY` — Resend, whose free tier covers a student server (100 messages a day, 3,000 a month).
 - `MDLAB_SMTP_HOST`, `MDLAB_SMTP_PORT`, `MDLAB_SMTP_USER`, `MDLAB_SMTP_PASSWORD`, `MDLAB_SMTP_SSL` — any SMTP
   provider.
 
 Then set `MDLAB_MAIL_FROM` to an address the provider has verified. `/admin` shows whether sending is on and
-the last 15 messages with their result, so a wrong key shows up at once rather than silently losing mail.
-Until it is on, `require_verified_email=auto` treats every account as confirmed, so nobody is locked out.
+the last 15 messages with their result, so a wrong key shows up at once rather than silently losing mail. It
+also has a **Send a test message to myself** button, which writes only to the signed-in admin's own address.
+Until sending is on, `require_verified_email=auto` treats every account as confirmed, so nobody is locked out;
+once it is on, new accounts have to confirm their address before their first run.
+
+### Resend, step by step
+
+1. Create a free account at `resend.com` and add the domain `mdlabbd.com` (region does not matter much;
+   the closest is fine).
+2. Resend then shows three DNS records. Add them in Cloudflare DNS, each **DNS only** (grey cloud):
+   `MX send` → `feedback-smtp.<region>.amazonses.com` priority 10, `TXT send` → `v=spf1 include:amazonses.com ~all`,
+   and `TXT resend._domainkey` → the long `p=…` key Resend generated.
+   The SPF record sits on the `send` subdomain, so the apex SPF that Cloudflare Email Routing added stays
+   untouched — do not replace it, and leave the three `mx.cloudflare.net` MX records alone or incoming mail
+   to `contact@mdlabbd.com` stops.
+3. Press Verify in Resend. It usually passes within minutes.
+4. Create an API key in Resend (sending permission is enough), add it on Vercel as `MDLAB_RESEND_API_KEY`
+   with type *Sensitive*, and redeploy.
+5. Sign in to `/admin` and press **Send a test message to myself**.
+
+`MDLAB_MAIL_FROM` can stay at `MD Lab <contact@mdlabbd.com>` once the apex domain is verified: Resend signs
+with DKIM on the apex, and replies land in the Cloudflare Email Routing inbox.
 
 ## Running on your own server instead
 
