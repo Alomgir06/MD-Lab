@@ -213,6 +213,7 @@ tr:last-child td { border-bottom: 0; }
 .bar { height: 10px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; background: var(--grad); border-radius: 99px; transition: width .8s ease; background-size: 200% 100%; animation: shift 3s linear infinite; }
 pre.log { background: var(--night); color: #a7f3d0; font: .8rem/1.5 var(--mono); padding: 14px; border-radius: 12px; overflow: auto; max-height: 280px; white-space: pre-wrap; }
+pre.cite-block { background: var(--soft); border: 1px solid var(--line); font: .82rem/1.6 var(--mono); padding: 14px; border-radius: 12px; overflow: auto; white-space: pre-wrap; margin: 0 0 14px; }
 #viewer { width: 100%; height: 420px; position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: #fff; }
 
 .pipeline { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }

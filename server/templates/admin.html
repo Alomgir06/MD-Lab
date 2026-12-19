@@ -143,6 +143,35 @@
  </section>
 </div>
 
+<h3 id="free-space">Free up space</h3>
+<p class="small muted">Finished runs, the biggest first. <b>Trim</b> drops the trajectory and the EPS copies and keeps
+ the figures, tables and PDF report. <b>Clear</b> removes every stored file of the run. Either way the run stays
+ listed with its settings and summary numbers, and the person keeps whatever they already downloaded.</p>
+{% if finished %}
+<form method="post" action="/admin/storage" class="card">
+ <input type="hidden" name="csrf" value="{{ csrf }}">
+ <table class="ftable small">
+  <tr><th></th><th>Run</th><th>Who</th><th>Finished</th><th>Size</th><th>State</th></tr>
+  {% for j in finished %}
+  <tr>
+   <td><input type="checkbox" name="job_id" value="{{ j.id }}"{% if j.results_deleted %} disabled{% endif %}></td>
+   <td>{{ j.name }}<div class="small muted">{{ j.engine or 'openmm' }} · {{ j.prod_ns|round(1) }} ns</div></td>
+   <td class="small">{{ j.email }}</td>
+   <td class="small">{{ (j.finished_at or '')[:16].replace('T',' ') }}</td>
+   <td>{{ j.mb }} MB</td>
+   <td class="small">{% if j.results_deleted %}<span class="badge b-failed">cleared</span>{% elif j.trimmed %}<span class="badge b-free">trimmed</span>{% else %}{{ j.status }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+ </table>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+  <button class="btn small" name="action" value="trim"
+   onclick="return confirm('Trim the ticked runs? The trajectory goes, the figures and report stay.')">Trim the ticked runs</button>
+  <button class="btn danger small" name="action" value="delete"
+   onclick="return confirm('Clear every stored file of the ticked runs? This cannot be undone.')">Clear the ticked runs</button>
+ </div>
+</form>
+{% else %}<p class="small muted">No finished runs yet.</p>{% endif %}
+
 <h3 id="settings">Prices and limits</h3>
 <form class="stack card" method="post" action="/admin/settings">
  <input type="hidden" name="csrf" value="{{ csrf }}">

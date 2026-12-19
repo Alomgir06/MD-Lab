@@ -44,11 +44,18 @@ Every account gets **25 ns of free simulation each month**. Longer runs use paid
   structures (average, representative, cluster centres, multi-model PDB, topology + XTC).
 - **Student accounts:** projects, job queue, live status, results pages, downloads as one zip, email
   confirmation, password reset and an optional email when a run finishes.
+- **Replicates in one click:** a finished run can be repeated with a new random seed and the same inputs, force
+  field, box and length, so a real effect can be told apart from one trajectory's luck.
+- **Your own protonation:** hydrogens are added at the chosen pH by default, or kept as they are in the uploaded
+  file for structures already prepared with H++, PDB2PQR or Maestro (OpenMM; GROMACS rebuilds them with pdb2gmx).
 - **Share a result:** a read-only link per job (`/s/<token>`) that anyone can open, switched on and off by its
   owner. Shared pages show the figures and downloads, never the account or the controls.
 - **Repeat it yourself:** `inputs.zip` per job, with the prepared structure, every parameter, a `run_openmm.py`
   that mirrors the server's own protocol, and GROMACS `.mdp` files.
-- **Admin dashboard:** usage, limits, prices, payments (SSLCommerz, bKash, Nagad, Rocket) and approvals.
+- **Admin dashboard:** usage, limits, prices, payments (SSLCommerz, bKash, Nagad, Rocket) and approvals,
+  plus a storage panel that lists finished runs by size and frees space on demand: *trim* drops the
+  trajectory and keeps the figures and report, *clear* removes every stored file. The run stays listed
+  with its settings and summary numbers either way.
   `/admin` returns 404 for everyone except the admin.
 - **Learning material:** a guide that explains every figure (what it is, how it is calculated, how to read it,
   what to watch out for), a [Bengali guide](https://www.mdlabbd.com/help/bn), sample results and a full worked

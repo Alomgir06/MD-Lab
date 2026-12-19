@@ -48,6 +48,7 @@ DEFAULTS = {
     "save_ps": 10.0,
     "restraint_k": 10.0,            # kcal/mol/A^2 on solute heavy atoms during equilibration
     "ph": 7.0,
+    "protonation": "ph",
     "seed": 0,                      # 0 = random
     "ligand_ff": "openff-2.1.0",    # or gaff-2.11
 }
@@ -110,7 +111,15 @@ def prepare_protein(ctx: Ctx, pdb_path: str):
     fixer.replaceNonstandardResidues()
     fixer.findMissingAtoms()
     fixer.addMissingAtoms()
-    fixer.addMissingHydrogens(p["ph"])
+    # "keep" leaves the hydrogens the user prepared (H++, PDB2PQR, Maestro) alone. A file with no
+    # hydrogens would leave the force field with nothing to match, so fall back to adding them.
+    own_h = sum(1 for a in fixer.topology.atoms() if a.element is not None and a.element.symbol == "H")
+    if p.get("protonation") == "keep" and own_h >= fixer.topology.getNumResidues():
+        ctx.log(f"Keeping the {own_h} hydrogens already in the file")
+    else:
+        if p.get("protonation") == "keep":
+            ctx.log(f"The file has no hydrogens to keep, so they were added at pH {p['ph']:g}")
+        fixer.addMissingHydrogens(p["ph"])
     with open(ctx.path("protein_fixed.pdb"), "w") as f:
         app.PDBFile.writeFile(fixer.topology, fixer.positions, f, keepIds=True)
     ctx.log(f"Protein: {fixer.topology.getNumResidues()} residues, {fixer.topology.getNumAtoms()} atoms after fixing")

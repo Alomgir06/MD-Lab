@@ -12,8 +12,13 @@
   {% if 'report.pdf' in files %}<a class="btn primary small" href="{{ base }}/files/report.pdf">PDF report</a>{% endif %}
   {% if files %}<a class="btn small" href="{{ base }}/download">Download everything (.zip)</a>{% endif %}
   <a class="btn small" href="{{ base }}/inputs.zip">Input files &amp; run script</a>
+  {% if not shared and job.status in ('done','failed','cancelled') %}
+  <form class="inline" method="post" action="/jobs/{{ job.id }}/rerun" onsubmit="return confirm('Run this system again with a new random seed? Everything else stays the same.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Run again, new seed</button></form>{% endif %}
   </div>
 </div>
+{% if err %}<div class="err">{{ err }}</div>{% endif %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
 <p class="muted small">
  <span class="badge b-engine">{{ 'GROMACS' if job.engine=='gromacs' else 'OpenMM' }}</span>
  <span class="badge {{ 'b-pro' if job.billing=='paid' else 'b-free' }}">{{ 'Paid' if job.billing=='paid' else 'Free' }}</span>

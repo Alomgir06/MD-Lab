@@ -590,6 +590,11 @@ def run(workdir: str, params: dict, progress, platform_name=None):
     gpu = has_nvidia_gpu()
     ctx.log(f"GROMACS {ver} on {'an NVIDIA GPU' if gpu else 'the CPU'} ({gmx_threads()} threads): "
             f"pdb2gmx with {ff} / {water}")
+    if ctx.params.get("protonation") == "keep":
+        # pdb2gmx needs hydrogen names from its own .rtp files, and a file prepared elsewhere rarely
+        # uses them, so GROMACS rebuilds hydrogens whatever the choice. Say so rather than pretend.
+        ctx.log("GROMACS rebuilds hydrogens with pdb2gmx, so the ones in the file are replaced. "
+                "Choose OpenMM to keep your own protonation.")
     gmx(ctx, ["pdb2gmx", "-f", "protein.pdb", "-o", "processed.gro", "-p", "topol.top", "-ff", ff,
               "-water", water, "-ignh"])
     start = "processed.gro"

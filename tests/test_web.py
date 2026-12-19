@@ -271,6 +271,68 @@ check("robots keeps crawlers out of job pages", "Disallow: /jobs" in robots)
 check("sitemap lists the public pages", c.get("/sitemap.xml").text.count("<loc>") >= 9,
       c.get("/sitemap.xml").text.count("<loc>"))
 
+# --- the protonation choice, repeating a run with a new seed, and freeing storage by hand
+print("-- protonation, replicates and storage --")
+login("owner@example.com", "pw123456")
+form = c.get("/submit").text
+check("the form offers a hydrogens choice", 'name="protonation"' in form and 'value="keep"' in form)
+check("protonation choices are declared", [v for v, _ in A.FORM_CHOICES["protonation"]] == ["ph", "keep"],
+      A.FORM_CHOICES["protonation"])
+
+DONE = "abcdef012345"
+with A.db(write=True) as cur:
+    cur.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,prod_ns,"
+                "last_update,engine,billing,charged_ns,finished_at,percent) "
+                "VALUES(?,?,?,?,?,'done','done',?,?,?,'openmm','free',0,?,100)",
+                (DONE, uid, "Replicate me", "protein", json.dumps(params), A.iso(), 1.0, A.iso(), A.iso()))
+A.fput(f"jobs/{DONE}/input/protein.pdb", ATOM)
+A.fput(f"jobs/{DONE}/results/trajectory_solute.xtc", b"x" * 4096)
+A.fput(f"jobs/{DONE}/results/report.pdf", b"%PDF-1.4\n")
+with A.db(write=True) as cur:
+    cur.execute("DELETE FROM rate_log")
+check("the job page offers a repeat", "/rerun" in c.get(f"/jobs/{DONE}").text)
+t = csrf(f"/jobs/{DONE}")
+r = c.post(f"/jobs/{DONE}/rerun", data={"csrf": t}, follow_redirects=False)
+loc = r.headers.get("location", "")
+check("repeating a run redirects to the new one", r.status_code == 303 and loc.startswith("/jobs/")
+      and "err=" not in loc, (r.status_code, loc))
+new_id = loc.rsplit("/", 1)[-1]
+with A.db() as cur:
+    nj = cur.execute("SELECT * FROM jobs WHERE id=?", (new_id,)).fetchone()
+check("the repeat is queued", nj and nj["status"] == "queued", nj and nj["status"])
+check("the repeat keeps the settings but changes the seed",
+      json.loads(nj["params"])["forcefield"] == "amber14" and json.loads(nj["params"])["seed"] != 0,
+      nj and json.loads(nj["params"])["seed"])
+check("the repeat has its own copy of the input", A.fget(f"jobs/{new_id}/input/protein.pdb") == ATOM)
+check("the repeat is named after the seed", "(seed " in (nj["name"] or ""), nj and nj["name"])
+r = c.post(f"/jobs/{DONE}/rerun", data={"csrf": "wrong"}, follow_redirects=False)
+check("repeating needs the csrf token", r.status_code in (400, 403), r.status_code)
+
+login("admin@example.com", "adminpw12345")
+page = c.get("/admin").text
+check("the admin page lists finished runs to clear", "/admin/storage" in page and DONE in page)
+t = csrf("/admin")
+r = c.post("/admin/storage", data={"csrf": t, "action": "trim", "job_id": DONE}, follow_redirects=False)
+check("trimming reports back", r.status_code == 303 and "msg=" in r.headers.get("location", ""),
+      (r.status_code, r.headers.get("location")))
+check("trimming drops the trajectory", A.fget(f"jobs/{DONE}/results/trajectory_solute.xtc") is None)
+check("trimming keeps the report", A.fget(f"jobs/{DONE}/results/report.pdf") is not None)
+t = csrf("/admin")
+r = c.post("/admin/storage", data={"csrf": t, "action": "delete", "job_id": DONE}, follow_redirects=False)
+check("clearing reports back", r.status_code == 303 and "msg=" in r.headers.get("location", ""),
+      (r.status_code, r.headers.get("location")))
+check("clearing removes the report too", A.fget(f"jobs/{DONE}/results/report.pdf") is None)
+with A.db() as cur:
+    row = cur.execute("SELECT status, results_deleted, prod_ns FROM jobs WHERE id=?", (DONE,)).fetchone()
+check("the cleared run is still listed with its numbers",
+      row and row["status"] == "done" and row["results_deleted"] == 1 and row["prod_ns"] == 1.0, dict(row) if row else None)
+t = csrf("/admin")
+r = c.post("/admin/storage", data={"csrf": t, "action": "trim"}, follow_redirects=False)
+check("clearing nothing says so", r.status_code == 303 and "err=" in r.headers.get("location", ""),
+      r.headers.get("location"))
+r = c.post("/admin/storage", data={"csrf": t, "action": "burn", "job_id": DONE}, follow_redirects=False)
+check("an unknown storage action is refused", r.status_code == 400, r.status_code)
+
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")
 shutil.rmtree(WORK, ignore_errors=True)

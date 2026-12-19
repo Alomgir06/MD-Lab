@@ -120,6 +120,8 @@ FORM_CHOICES = {
     "water": [("tip3p", "TIP3P"), ("opc", "OPC (4-site, slower)"), ("tip3pfb", "TIP3P-FB"), ("spce", "SPC/E")],
     "ligand_ff": [("openff-2.1.0", "OpenFF 2.1 (Sage)"), ("gaff-2.11", "GAFF 2.11")],
     "timestep_fs": [("2", "2 fs (standard)"), ("4", "4 fs (hydrogen mass repartitioning, ~2× faster)")],
+    "protonation": [("ph", "Add hydrogens at the pH below"),
+                    ("keep", "Keep the hydrogens already in my file")],
 }
 WATER_OK = {"amber14": {"tip3p", "opc", "tip3pfb", "spce"}, "amber19": {"tip3p", "opc", "tip3pfb", "spce"},
             "charmm36": {"tip3p", "spce"}}
@@ -153,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "7.0"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "7.1"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -462,6 +464,17 @@ def storage_mb():
         return None
     with db() as c:
         return round(c.execute("SELECT COALESCE(SUM(size),0) FROM files").fetchone()[0] / 1048576, 1)
+
+
+def job_result_sizes(ids=()) -> dict:
+    """Stored bytes per job id. On Postgres one grouped query covers every run; on a local disk
+    the few ids passed in are measured one by one."""
+    if PG:
+        with db() as c:
+            rows = c.execute("SELECT split_part(key,'/',2) jid, COALESCE(SUM(size),0) b FROM files "
+                             "WHERE starts_with(key,'jobs/') GROUP BY 1").fetchall()
+        return {r[0]: int(r[1]) for r in rows if r[0]}
+    return {jid: fsize(f"jobs/{jid}") for jid in ids}
 
 
 def send_bytes(data: bytes, filename: str, download=True, cache=None):
@@ -1315,7 +1328,8 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
                  padding_nm: str = Form("1.0"), ionic_strength_M: str = Form("0.15"),
                  temperature_K: str = Form("300"), pressure_bar: str = Form("1"), timestep_fs: str = Form("2"),
                  min_steps: str = Form("5000"), equil_ns: str = Form("0.2"), prod_ns: str = Form("10"),
-                 save_ps: str = Form("10"), seed: str = Form("0"), ph: str = Form("7.0"), project_id: str = Form("")):
+                 save_ps: str = Form("10"), seed: str = Form("0"), ph: str = Form("7.0"),
+                 protonation: str = Form("ph"), project_id: str = Form("")):
     u = require_user(request)
     check_csrf(request, csrf)
     st = settings()
@@ -1359,6 +1373,8 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
             raise ValueError("This water model is not available with the chosen force field")
         if ligand_ff not in dict(FORM_CHOICES["ligand_ff"]):
             raise ValueError("Unknown ligand force field")
+        if protonation not in dict(FORM_CHOICES["protonation"]):
+            raise ValueError("Unknown protonation choice")
         params = {
             "engine": engine, "system_type": system_type, "forcefield": forcefield, "water": water, "ligand_ff": ligand_ff,
             "padding_nm": _num(padding_nm, 0.6, 2.0, "Box padding"),
@@ -1372,6 +1388,7 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
             "save_ps": _num(save_ps, 1, 1000, "Save interval"),
             "seed": int(_num(seed or 0, 0, 2**31 - 1, "Seed")),
             "ph": _num(ph, 2, 12, "pH"),
+            "protonation": protonation,
             "max_atoms": int(st["max_atoms"]),
         }
     except ValueError as e:
@@ -1550,9 +1567,10 @@ def job_view(j, base: str):
 
 
 @app.get("/jobs/{jid}", response_class=HTMLResponse)
-def job_page(request: Request, jid: str):
+def job_page(request: Request, jid: str, err: str = "", msg: str = ""):
     u, j = get_job(request, jid)
-    return render(request, "job.html", shared=False, **job_view(j, f"/jobs/{jid}"))
+    return render(request, "job.html", shared=False, err=err[:300], msg=msg[:300],
+                  **job_view(j, f"/jobs/{jid}"))
 
 
 @app.get("/api/jobs/{jid}/status")
@@ -1869,6 +1887,69 @@ def job_share(request: Request, jid: str, csrf: str = Form("")):
         else:
             c.execute("UPDATE jobs SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), jid))
     return RedirectResponse(f"/jobs/{jid}#share", status_code=303)
+
+
+@app.post("/jobs/{jid}/rerun")
+def job_rerun(request: Request, jid: str, csrf: str = Form("")):
+    """Run the same system again with a new random seed.
+
+    Replicates are how you tell a real effect from one trajectory's luck, so everything is copied
+    except the seed: the same input files, force field, water, box, length and save interval."""
+    u, j = get_job(request, jid)
+    check_csrf(request, csrf)
+
+    def back(msg):
+        return RedirectResponse(f"/jobs/{jid}?err=" + urllib.parse.quote(msg), status_code=303)
+
+    params = json.loads(j["params"] or "{}")
+    if not params:
+        return back("This run has no stored settings, so it cannot be repeated.")
+    inputs = flist(f"jobs/{jid}/input")
+    if not inputs:
+        return back("The input files for this run are no longer stored, so it cannot be repeated.")
+    st = settings()
+    q = quota_info(u["id"])
+    if q["active"] >= q["max_active"]:
+        return back(f"You already have {q['active']} job(s) waiting or running. Please wait for one to finish.")
+    per_hour = int(_setting_num(st, "max_jobs_per_hour", 6)) or 6
+    if not rate_ok("submit", str(u["id"]), per_hour, 60):
+        return back(f"You have submitted {per_hour} simulations in the last hour, which is the limit for one "
+                    "account. Please try again later.")
+    if storage_state()["full"]:
+        return back("Result storage is full right now, so new runs are paused for a short while.")
+    prod_ns = float(params.get("prod_ns") or j["prod_ns"] or 0)
+    if q["used_ns"] + prod_ns > q["monthly_ns"]:
+        return back(f"This run would pass the monthly safety limit of {q['monthly_ns']:g} ns per account "
+                    f"(used {q['used_ns']:g} ns this month).")
+    try:
+        billing, charge = billing_for(q, prod_ns)
+    except ValueError as e:
+        return back(str(e))
+
+    params["seed"] = secrets.randbelow(2**31 - 2) + 1
+    new_id = uuid.uuid4().hex[:12]
+    for fname in inputs:
+        data = fget(f"jobs/{jid}/input/{fname}")
+        if data is None:
+            fdelete(f"jobs/{new_id}")
+            return back("One of the input files could not be read, so the run was not repeated.")
+        fput(f"jobs/{new_id}/input/{fname}", data)
+    stem = re.sub(r"\s*\(seed \d+\)$", "", j["name"] or "simulation")[:48]
+    with db(write=True) as c:
+        if billing == "paid":
+            cur = c.execute("UPDATE users SET credit_ns=credit_ns-? WHERE id=? AND credit_ns>=?",
+                            (charge, u["id"], charge - 1e-9))
+            if cur.rowcount != 1:
+                fdelete(f"jobs/{new_id}")
+                return back("Your paid balance changed. Please check the Billing page and try again.")
+        c.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,prod_ns,last_update,"
+                  "engine,billing,charged_ns,project_id) VALUES(?,?,?,?,?,'queued','queued',?,?,?,?,?,?,?)",
+                  (new_id, u["id"], f"{stem} (seed {params['seed'] % 100000})", j["system_type"],
+                   json.dumps(params), iso(), prod_ns, iso(), j["engine"] or "openmm", billing, charge,
+                   j["project_id"]))
+        if j["project_id"]:
+            c.execute("UPDATE projects SET updated_at=? WHERE id=?", (iso(), j["project_id"]))
+    return RedirectResponse(f"/jobs/{new_id}", status_code=303)
 
 
 def shared_job(token: str):
@@ -2264,17 +2345,63 @@ def admin(request: Request, msg: str = "", err: str = ""):
                      "caps": json.loads(w["capabilities"] or "{}")} for w in workers]
     with db() as c:
         mail_log = c.execute("SELECT * FROM mail_log ORDER BY created_at DESC LIMIT 15").fetchall()
+        fin = c.execute("SELECT j.id, j.name, j.status, j.finished_at, j.prod_ns, j.engine, "
+                        "COALESCE(j.trimmed,0) trimmed, COALESCE(j.results_deleted,0) results_deleted, u.email "
+                        "FROM jobs j JOIN users u ON u.id=j.user_id "
+                        "WHERE j.status IN ('done','failed','cancelled') "
+                        "ORDER BY j.finished_at DESC NULLS LAST LIMIT 60").fetchall()
+    sizes = job_result_sizes([r["id"] for r in fin])
+    finished = sorted((dict(r) | {"mb": round(sizes.get(r["id"], 0) / 1048576, 2)} for r in fin),
+                      key=lambda r: (-r["mb"], r["finished_at"] or ""))
     mail = {"on": mail_enabled(), "via": "Resend" if RESEND_API_KEY else (SMTP_HOST or "nothing"),
             "from": MAIL_FROM, "log": mail_log}
     return render(request, "admin.html", s=admin_stats(), jobs=jobs, users=users, workers=wk, payments=payments,
                   pay_cfg=payment_config(), inquiries=inquiries, store=storage_state(), mail=mail,
-                  msg=msg[:300], err=err[:300])
+                  finished=finished, msg=msg[:300], err=err[:300])
 
 
 @app.get("/api/admin/stats")
 def admin_stats_api(request: Request):
     require_admin(request)
     return admin_stats()
+
+
+@app.post("/admin/storage")
+async def admin_storage(request: Request):
+    """Free storage by hand: trim the heavy trajectory of chosen finished runs, or drop their stored
+    files altogether. The job row, its settings and its summary numbers always stay, so the run is
+    still listed and still counts towards usage."""
+    require_admin(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf", ""))
+    action = str(form.get("action", ""))
+
+    def back(key, text):
+        return RedirectResponse(f"/admin?{key}=" + urllib.parse.quote(text) + "#storage", status_code=303)
+
+    if action not in ("trim", "delete"):
+        raise HTTPException(400, "Unknown action")
+    ids = [j for j in form.getlist("job_id") if re.fullmatch(r"[0-9a-f]{12}", j)][:200]
+    if not ids:
+        return back("err", "No run was ticked, so nothing was deleted.")
+    with db() as c:
+        rows = c.execute("SELECT id FROM jobs WHERE status IN ('done','failed','cancelled') AND id IN (%s)"
+                         % ",".join("?" * len(ids)), tuple(ids)).fetchall()
+    ids = [r["id"] for r in rows]
+    if not ids:
+        return back("err", "Those runs are not finished, so their results were left alone.")
+    before = storage_mb() or 0
+    for jid in ids:
+        if action == "trim":
+            trim_job_files(jid)
+        else:
+            fdelete(f"jobs/{jid}")
+            with db() as c:
+                c.execute("UPDATE jobs SET results_deleted=1, trimmed=1, result_mb=0 WHERE id=?", (jid,))
+    freed = round(max(before - (storage_mb() or 0), 0), 1)
+    what = "trimmed" if action == "trim" else "cleared"
+    return back("msg", f"{len(ids)} run(s) {what}, {freed:g} MB free again. The runs and their numbers are "
+                       "still listed.")
 
 
 @app.post("/admin/mail/test")

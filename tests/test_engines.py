@@ -124,6 +124,24 @@ pid, err = submit(engine="gromacs", system_type="protein", gmx_forcefield="charm
 check("a GROMACS protein run with CHARMM27 is still fine", pid is not None, err)
 check("an older worker can still take GROMACS protein runs", (claim(old) or {}).get("id") == pid)
 
+# --- the protonation choice reaches the worker's parameters
+with A.db(write=True) as cur:   # clear the queue so the per-account active limit does not bite
+    cur.execute("UPDATE jobs SET status='done', finished_at=? WHERE status IN ('queued','running')", (A.iso(),))
+    cur.execute("DELETE FROM rate_log")
+jid, err = submit(engine="openmm", system_type="protein", protonation="keep")
+check("a run can keep the file's own hydrogens", jid is not None, err)
+if jid:
+    with A.db() as cur:
+        prm = json.loads(cur.execute("SELECT params FROM jobs WHERE id=?", (jid,)).fetchone()["params"])
+    check("the choice is stored with the run", prm.get("protonation") == "keep", prm.get("protonation"))
+jid2, err2 = submit(engine="openmm", system_type="protein", protonation="banana")
+check("an unknown protonation choice is refused", jid2 is None and "protonation" in str(err2).lower(), err2)
+jid3, err3 = submit(engine="openmm", system_type="protein")
+if jid3:
+    with A.db() as cur:
+        prm = json.loads(cur.execute("SELECT params FROM jobs WHERE id=?", (jid3,)).fetchone()["params"])
+    check("the default is to add hydrogens at the chosen pH", prm.get("protonation") == "ph", prm.get("protonation"))
+
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")
 shutil.rmtree(WORK, ignore_errors=True)
