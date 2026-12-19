@@ -61,6 +61,9 @@ gmx_image = (
         env={"CONDA_OVERRIDE_CUDA": GMX_CUDA},
     )
     .env({"MDLAB_GMX_THREADS": "4"})
+    # The conda GROMACS package puts gmx-completion*.bash files in bin.*; Modal's startup check sources
+    # them and crashes, so it can't read the Python version. Remove them (shell tab completion only).
+    .dockerfile_commands('RUN ["/bin/bash", "-c", "rm -f /opt/conda/bin.*/gmx-completion*.bash"]')
     .add_local_dir(HERE, CODE, ignore=IGNORE)
 )
 light_image = modal.Image.debian_slim(python_version="3.11").add_local_dir(HERE, CODE, ignore=IGNORE)
