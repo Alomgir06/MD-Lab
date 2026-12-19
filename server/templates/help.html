@@ -385,6 +385,7 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
   <ul class="tips">
     <li>Start with a short run (1–5 ns) to check your system, then run the length you need. Many thesis projects use 50–100 ns.</li>
     <li>Run two or three replicas with different random seeds when you compare systems; one trajectory can be unlucky.</li>
+    <li>On <a href="/compare">Compare</a>, pick a colour and a legend name for each run, put replicas in one group to plot their mean ± SD, smooth noisy lines with a moving average, and download the figure as a 300 dpi PNG, an SVG or the plotted numbers as CSV.</li>
     <li>Compare like with like: the same engine, force field, water model, length and analysis for every system in a study.</li>
     <li>For complexes, upload the receptor and ligand from the same docking run. A PDBQT ligand needs its SMILES; a PDB ligand needs it unless the file has all hydrogens.</li>
     <li>Missing residues at the termini are not built. Trim long disordered tails before submitting; they add water and noise.</li>

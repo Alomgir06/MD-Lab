@@ -42,6 +42,11 @@ Every account gets **25 ns of free simulation each month**. Longer runs use paid
   energies and MM-GBSA with a block-averaged error.
 - **Publication formats on demand:** figures as PNG, JPG, TIFF, PDF, SVG, EPS; data as CSV, TSV, Excel, XVG, TXT;
   structures (average, representative, cluster centres, multi-model PDB, topology + XTC).
+- **Compare runs and make the figure:** up to six finished runs on one plot, each with its own colour and
+  legend name (remembered in the browser), replicates grouped into a mean line with a ± SD band, an optional
+  moving average over faint raw data, set axis limits, figure size, font and line width, and a download as a
+  300 dpi PNG, an SVG or a CSV of exactly what is plotted. All of it runs in the browser on data the run
+  already produced, so it needs no GPU time.
 - **Student accounts:** projects, job queue, live status, results pages, downloads as one zip, email
   confirmation, password reset and an optional email when a run finishes.
 - **Replicates in one click:** a finished run can be repeated with a new random seed and the same inputs, force

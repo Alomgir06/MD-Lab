@@ -155,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "7.1"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "7.2"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -3174,13 +3174,15 @@ def compare_page(request: Request, jobs: str = "", ref: str = ""):
     metrics = [m for m in COMPARE_METRICS if all_lig or not m[4]]
     summary_rows = [(k, label) for k, label in COMPARE_SUMMARY
                     if any(isinstance(c_["summary"].get(k), (int, float)) for c_ in cols)]
+    cmp_runs = [{"id": c_["id"], "name": c_["name"]} for c_ in cols]
     return render(request, "compare.html", done=done, cols=cols, chosen_ids=[j["id"] for j in chosen],
-                  ref=ref == "1", metrics=metrics, notes=notes, summary_rows=summary_rows)
+                  ref=ref == "1", metrics=metrics, notes=notes, summary_rows=summary_rows, cmp_runs=cmp_runs)
 
 
 @app.get("/api/compare")
-def compare_api(request: Request, jobs: str = "", metric: str = "rmsd", ref: str = ""):
+def compare_api(request: Request, jobs: str = "", metric: str = "rmsd", ref: str = "", points: int = 600):
     u = current_user(request)
+    points = max(100, min(int(points or 600), 5000))
     if not u:
         raise HTTPException(401, "Please log in.")
     m = next((x for x in COMPARE_METRICS if x[0] == metric), None)
@@ -3190,13 +3192,13 @@ def compare_api(request: Request, jobs: str = "", metric: str = "rmsd", ref: str
         chosen = compare_jobs(c, u["id"], jobs.split(","))
     out, missing = [], []
     for j in chosen:
-        s = _csv_series(fget(f"jobs/{j['id']}/results/{metric}.csv"))
+        s = _csv_series(fget(f"jobs/{j['id']}/results/{metric}.csv"), points)
         if s:
             out.append({"name": j["name"], "id": j["id"], **s})
         else:
             missing.append(j["name"])
     if ref == "1":
-        s = _csv_series(media_bytes("samples", f"{metric}.csv"))
+        s = _csv_series(media_bytes("samples", f"{metric}.csv"), points)
         if s:
             out.append({"name": "Sample run", "id": SAMPLE_REF, **s})
     return {"metric": metric, "title": m[1], "x_label": m[2], "y_label": m[3], "series": out, "missing": missing}

@@ -1397,10 +1397,23 @@ footer .contact-col a.ci-row { display: flex; }
 .pick-item small { color: var(--muted); font-size: .78rem; }
 .pick-item input { margin-top: 3px; }
 .ref-opt { display: flex; gap: 8px; align-items: center; font-size: .9rem; margin: 4px 0 14px; color: var(--ink-2); }
-.cmp-chart svg { width: 100%; height: auto; display: block; }
-.cmp-chart text { font: 11px var(--font); fill: var(--muted); }
-.cmp-chart text.al { font-size: 12px; fill: var(--ink-2); font-weight: 600; }
-.cmp-chart .gl { stroke: var(--line); stroke-width: 1; }
+.cmp-chart svg { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); }
+.cmp-dl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cmp-style { margin-top: 16px; }
+.cmp-runs, .cmp-groups { display: grid; gap: 8px; margin: 4px 0 10px; }
+.cmp-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cmp-run input[type=color] { width: 42px; height: 42px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; }
+.cmp-run input[type=text] { flex: 1 1 200px; width: auto; min-width: 0; }
+.cmp-run select { width: auto; }
+
+.cmp-run small { flex-basis: 100%; padding-left: 46px; }
+.cmp-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.cmp-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
+.cmp-opts fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; margin: 0; display: grid; gap: 8px; align-content: start; }
+.cmp-opts legend { font-weight: 600; font-size: .9rem; color: var(--navy); padding: 0 4px; }
+.cmp-opts label { display: grid; gap: 3px; font-size: .85rem; color: var(--ink-2); }
+.cmp-opts label.chk { display: flex; gap: 8px; align-items: center; }
+.cmp-opts input[type=number], .cmp-opts select { width: 100%; }
 .cmp-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .86rem; color: var(--ink-2); margin-top: 8px; }
 .cmp-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .dc-head select { width: auto; }

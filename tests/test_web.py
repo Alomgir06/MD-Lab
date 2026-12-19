@@ -333,6 +333,37 @@ check("clearing nothing says so", r.status_code == 303 and "err=" in r.headers.g
 r = c.post("/admin/storage", data={"csrf": t, "action": "burn", "job_id": DONE}, follow_redirects=False)
 check("an unknown storage action is refused", r.status_code == 400, r.status_code)
 
+# --- compare page: colours, groups, smoothing and downloads run in the browser on /api/compare data
+login("owner@example.com", "pw123456")
+CMP = ["ca0000000001", "cb0000000002", "cc0000000003"]  # job ids must be hex
+with A.db(write=True) as cur:
+    for k, (jid, nm) in enumerate(zip(CMP, ["Apo", "Apo (seed 12345)", "Holo"])):
+        cur.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,prod_ns,"
+                    "last_update,engine,billing,charged_ns,finished_at,percent) "
+                    "VALUES(?,?,?,?,?,'done','done',?,?,?,'openmm','free',0,?,100)",
+                    (jid, uid, nm, "protein", json.dumps(params), A.iso(), 1.0, A.iso(), A.iso()))
+        rows = "\n".join(f"{i * 0.001:.3f},{1.0 + 0.1 * k + 0.01 * (i % 7):.4f}" for i in range(1500))
+        A.fput(f"jobs/{jid}/results/rmsd.csv", ("time_ns,rmsd_A\n" + rows + "\n").encode())
+        A.fput(f"jobs/{jid}/results/summary.json", json.dumps({"length_ns": 1, "rmsd_mean_A": 1.0 + k}).encode())
+page = c.get("/compare?jobs=" + ",".join(CMP)).text
+check("compare page loads the plot script", "/static/compare.js" in page and 'id="cmp-data"' in page)
+check("compare page has the style and download controls",
+      all(x in page for x in ['id="cruns"', 'id="o_smooth"', 'id="o_win"', 'data-dl="png"', 'data-dl="svg"',
+                              'data-dl="csv"', 'id="cfind"', 'id="o_x0"', 'id="o_lw"']))
+m = re.search(r'<script type="application/json" id="cmp-data">(.*?)</script>', page, re.S)
+cd = json.loads(m.group(1)) if m else {}
+check("compare data lists the chosen runs by name", [r["name"] for r in cd.get("runs", [])] == ["Apo", "Apo (seed 12345)", "Holo"], cd)
+r = c.get("/api/compare", params={"jobs": ",".join(CMP), "metric": "rmsd", "points": 2000})
+d = r.json()
+check("compare API sends full detail when asked", r.status_code == 200 and len(d["series"]) == 3
+      and len(d["series"][0]["x"]) == 1500, (r.status_code, [len(s["x"]) for s in d.get("series", [])]))
+d = c.get("/api/compare", params={"jobs": ",".join(CMP), "metric": "rmsd"}).json()
+check("compare API keeps its old default", len(d["series"][0]["x"]) <= 750, len(d["series"][0]["x"]))
+d = c.get("/api/compare", params={"jobs": ",".join(CMP), "metric": "rmsd", "points": 10 ** 7}).json()
+check("compare API caps the detail", len(d["series"][0]["x"]) == 1500, len(d["series"][0]["x"]))
+r = c.get("/static/compare.js")
+check("compare.js is served", r.status_code == 200 and "withDpi" in r.text, r.status_code)
+
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")
 shutil.rmtree(WORK, ignore_errors=True)
