@@ -18,7 +18,7 @@
     <h2 class="sec-h" id="trouble">Simulations and troubleshooting</h2>
     <div class="faq">
       {{ qa("My job failed. What now?", "Open the job page: the log shows the step that failed and why. Common causes are missing residues at the ends, unusual residues, or a ligand whose bonds could not be read (add its SMILES). Paid time comes back automatically when a run fails.", "error log failed crash") }}
-      {{ qa("Which engine should I choose?", "Both give standard, publishable results. OpenMM is faster and supports protein-ligand complexes here. Choose GROMACS if your paper or supervisor expects GROMACS files.", "openmm gromacs engine") }}
+      {{ qa("Which engine should I choose?", "Both give standard, publishable results. Both run protein and protein-ligand systems. OpenMM is faster; choose GROMACS if your paper or supervisor expects GROMACS files (for complexes use an AMBER force field).", "openmm gromacs engine") }}
       {{ qa("How long should my simulation be?", "Long enough for what you study to settle. RMSD and Rg settle within a few ns for small stable proteins; ligand stability usually needs 50 to 100 ns, ideally repeated.", "length ns time") }}
       {{ qa("Why is my job still waiting?", "Jobs run in order. The job page shows your place in the queue and, once running, the live speed. The status page shows whether simulation machines are connected.", "queue waiting slow queued") }}
       {{ qa("My ligand file was rejected.", "Use SDF, MOL or MOL2 with hydrogens if you can. For PDBQT, also paste the ligand SMILES, because PDBQT does not store bond orders.", "ligand pdbqt sdf smiles docking") }}

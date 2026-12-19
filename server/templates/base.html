@@ -5,11 +5,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}MD Lab{% endblock %} · MD Lab</title>
-<meta name="description" content="MD Lab is a computational structural biology and molecular simulation platform: run molecular dynamics of proteins and protein-ligand complexes online with OpenMM on GPU, with automatic publication-quality analysis.">
+<meta name="description" content="MD Lab is a computational structural biology and molecular simulation platform: run molecular dynamics of proteins and protein-ligand complexes online with OpenMM or GROMACS on GPU, with automatic publication-quality analysis.">
 <meta name="theme-color" content="#10243A">
 <meta property="og:site_name" content="MD Lab"><meta property="og:type" content="website">
 <meta property="og:title" content="MD Lab · From Molecular Simulation to Scientific Discovery.">
-<meta property="og:description" content="Run. Analyze. Visualize. Discover. Molecular dynamics with OpenMM on GPU, with automatic analysis.">
+<meta property="og:description" content="Run. Analyze. Visualize. Discover. Molecular dynamics with OpenMM or GROMACS on GPU, with automatic analysis.">
 <meta property="og:image" content="{{ public_url }}/static/og-image.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -83,7 +83,7 @@
   <div class="cols cols7">
     <div class="brand-col"><a href="/" class="f-logo" aria-label="MD Lab home"><img class="logo-l" src="/static/mdlab-logo-lg.webp?v={{ asset_v }}" alt="MD Lab, Molecular Dynamics Laboratory" width="229" height="66"><img class="logo-d" src="/static/mdlab-logo-lg-dark.webp?v={{ asset_v }}" alt="" width="229" height="66"></a>
       <p class="f-tag">From Molecular Simulation to Scientific Discovery.</p>
-      <p>Molecular dynamics online with OpenMM on GPU, with the analysis done for you.</p></div>
+      <p>Molecular dynamics online with OpenMM or GROMACS on GPU, with the analysis done for you.</p></div>
     <div><b>Product</b><a href="/submit">Simulate</a><a href="/samples">Sample Results</a><a href="/pricing">Pricing</a><a href="/dashboard">Dashboard</a></div>
     <div><b>Resources</b><a href="/help">Documentation</a><a href="/help/bn">বাংলা গাইড</a><a href="/help#quick-start">Tutorials</a><a href="/support">Help Centre</a><a href="/status">System Status</a></div>
     <div><b>Company</b><a href="/about">About MD Lab</a><a href="/about#contact">Contact</a><a href="/publications">Research Publications</a><a href="/institutions">Institutions</a></div>
@@ -94,7 +94,7 @@
       <a href="/support"><span class="ci">{{ icon('help', 15) }}</span>Help and support</a></div>
   </div>
   <div class="legal"><span>© Alomgir Hossain 2026. All rights reserved.</span>
-    <span>Simulations run with OpenMM; structures prepared with PDBFixer, RDKit and OpenFF; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work.</span></div>
+    <span>Simulations run with OpenMM or GROMACS; structures prepared with PDBFixer, RDKit, OpenFF and ACPYPE; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work.</span></div>
 </div></footer>
 <div class="lightbox" id="lb" onclick="this.classList.remove('open')"><img alt=""><div class="cap"></div></div>
 <script>
