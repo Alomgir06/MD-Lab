@@ -133,7 +133,7 @@
   {% if mail.log %}
   <table class="small"><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th></tr>
   {% for m in mail.log %}<tr><td>{{ (m.created_at or '')[:16].replace('T',' ') }}</td><td>{{ m.to_email }}</td><td>{{ m.subject }}</td>
-    <td>{% if m.status=='sent' %}<span class="badge b-free">sent</span>{% else %}<span class="badge b-failed" title="{{ m.error }}">{{ m.status }}</span>{% endif %}</td></tr>{% endfor %}
+    <td>{% if m.status=='sent' %}<span class="badge b-free">sent</span>{% else %}<span class="badge b-failed">{{ m.status }}</span>{% if m.error %}<div class="small muted" style="margin-top:4px">{{ m.error }}</div>{% endif %}{% endif %}</td></tr>{% endfor %}
   </table>
   {% else %}<p class="small muted" style="margin:0">No messages yet.</p>{% endif %}
   <form method="post" action="/admin/mail/test" style="margin:12px 0 0">

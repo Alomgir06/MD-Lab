@@ -18,6 +18,7 @@ import secrets
 import shutil
 import time
 import sqlite3
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -708,6 +709,16 @@ def send_mail(to: str, subject: str, text: str, html: str | None = None) -> tupl
             with smtp:
                 smtp.login(SMTP_USER, SMTP_PASSWORD)
                 smtp.send_message(msg)
+    except urllib.error.HTTPError as e:
+        # The provider says why in the body (unverified domain, a key without sending rights, a
+        # From address it does not own). Without it the admin page only shows "403" and nobody
+        # can tell which of those it was.
+        detail = ""
+        try:
+            detail = e.read(400).decode("utf-8", "replace").strip().replace("\n", " ")
+        except Exception:
+            pass
+        err = f"HTTP {e.code} from the email provider: {detail or e.reason}"[:300]
     except Exception as e:
         err = f"{type(e).__name__}: {e}"[:300]
     try:
