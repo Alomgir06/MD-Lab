@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}বাংলা গাইড{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_tutorial.html" import tutorial_player %}{% block title %}বাংলা গাইড{% endblock %}
 {% block full %}
 <div class="scroll-progress" aria-hidden="true"><span></span></div>
 <section class="page-hero guide-hero">
@@ -9,7 +9,7 @@
     <p class="lead">MD Lab কীভাবে ব্যবহার করবেন, প্রতিটি সেটিং কী করে, আর ফলাফলের প্রতিটি গ্রাফ কী বোঝায়—সবকিছু বাংলায়।
       শিক্ষার্থীদের জন্য লেখা, পড়তে সম্পূর্ণ ফ্রি।</p>
     <div class="hero-links">
-      <a href="#shuru">শুরু করুন</a><a href="#md-ki">MD কী</a><a href="#setting">সেটিংস</a>
+      <a href="#shuru">শুরু করুন</a><a href="#shuru-video">ভিডিও টিউটোরিয়াল</a><a href="#md-ki">MD কী</a><a href="#setting">সেটিংস</a>
       <a href="#fol">ফলাফল বোঝা</a><a href="#tips">পরামর্শ</a><a href="#faq">প্রশ্নোত্তর</a>
     </div>
   </div>
@@ -42,6 +42,10 @@
   <div class="kicker">১ · শুরু করুন</div>
   <h2>একটা PDB ফাইল থেকে প্রকাশযোগ্য ফিগার পর্যন্ত</h2>
   <p class="sub">আপনার সময় লাগবে কয়েক মিনিট। বাকিটা কম্পিউটার করবে।</p>
+  <div id="shuru-video" class="tut-inline">
+  <p>আগে দেখে নিতে চান? সাড়ে তিন মিনিটের এই ভিডিওতে একই ধাপগুলো দেখানো হয়েছে (ইংরেজি ভয়েস, পর্দায় লেখা সহ)।</p>
+  {{ tutorial_player(chapters=False) }}
+  </div>
   <ol class="timeline">
     <li class="reveal"><span class="tdot">১</span><div><h4>ফ্রি অ্যাকাউন্ট খুলুন</h4>
       <p>নাম আর ইমেইল দিয়ে <a href="/signup">সাইন আপ</a> করুন। প্রতি অ্যাকাউন্ট প্রতি মাসে
@@ -221,3 +225,4 @@
 </article>
 </main>
 {% endblock %}
+{% block scripts %}<script src="/static/tutorial.js?v={{ asset_v }}" defer></script>{% endblock %}

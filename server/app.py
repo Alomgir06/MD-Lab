@@ -2818,10 +2818,26 @@ def static_file(fname: str):
     return send_bytes(data, fname, download=False, cache="public, max-age=3600, s-maxage=86400")
 
 
+# The video tutorial is stored as HLS: a playlist plus ~6 s segments, each well under the host's size limits.
+TUTORIAL_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".vtt": "text/vtt; charset=utf-8",
+                  ".jpg": "image/jpeg"}
+
+
 @app.get("/media/{kind}/{fname}")
 def media(kind: str, fname: str):
-    if kind not in ("samples", "team") or not SAFE_NAME.match(fname):
+    if kind not in ("samples", "team", "tutorial") or not SAFE_NAME.match(fname):
         raise HTTPException(404)
+    if kind == "tutorial":
+        ext = os.path.splitext(fname)[1].lower()
+        if ext not in TUTORIAL_TYPES:
+            raise HTTPException(404)
+        data = media_bytes(kind, fname)
+        if data is None:
+            raise HTTPException(404)
+        resp = send_bytes(data, fname, download=False, cache="public, max-age=86400, s-maxage=604800")
+        resp.media_type = TUTORIAL_TYPES[ext]
+        resp.headers["content-type"] = TUTORIAL_TYPES[ext]
+        return resp
     data = media_bytes(kind, fname)
     if data is None:
         raise HTTPException(404)
@@ -2853,7 +2869,7 @@ async def setup_assets(bundle: UploadFile = File(...)):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for info in z.infolist():
             parts = info.filename.split("/")
-            if len(parts) == 2 and parts[0] in ("samples", "team", "static") and SAFE_NAME.match(parts[1]):
+            if len(parts) == 2 and parts[0] in ("samples", "team", "static", "tutorial") and SAFE_NAME.match(parts[1]):
                 fput(f"media/{parts[0]}/{parts[1]}", z.read(info))
                 saved.append(info.filename)
     return HTMLResponse(f"<!doctype html><meta charset=utf-8><p id=done>Saved {len(saved)} files.</p>")

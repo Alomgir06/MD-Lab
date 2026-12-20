@@ -1,0 +1,22 @@
+{# Video tutorial player. The video is HLS (small segments) stored as media/tutorial/* and served by /media/tutorial/.
+   Safari plays it natively; other browsers load hls.js (see static/tutorial.js) only when the player comes into view. #}
+{% macro tutorial_player(chapters=True) %}
+<div class="tut-player">
+  <div class="tut-frame">
+    <video class="tut-video" data-hls="/media/tutorial/tutorial.m3u8" controls playsinline preload="none"
+      poster="/media/tutorial/tutorial-poster.jpg" width="1080" height="1080"
+      aria-label="MD Lab video tutorial, 3 minutes 30 seconds, with English voice and on-screen captions">
+      <track kind="captions" src="/media/tutorial/tutorial-en.vtt" srclang="en" label="English">
+    </video>
+  </div>
+  {% if chapters %}
+  <ol class="tut-chapters" aria-label="Chapters">
+    {% for t, label in [(0, 'What MD Lab does'), (30, 'Create your account'), (40, 'Set up a run'), (92, 'Watch it run'),
+                        (111, 'Results and 20+ analyses'), (147, 'Download, share and repeat'), (172, 'Compare runs'),
+                        (190, 'Learn as you go')] %}
+    <li><button type="button" data-seek="{{ t }}"><span class="tc-t">{{ '%d:%02d' % (t // 60, t % 60) }}</span>{{ label }}</button></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</div>
+{% endmacro %}

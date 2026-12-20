@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Molecular dynamics online{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_tutorial.html" import tutorial_player %}{% block title %}Molecular dynamics online{% endblock %}
 {% block full %}
 <section class="hero hero6">
   <svg class="hero-doodle" viewBox="0 0 420 260" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2">
@@ -56,6 +56,26 @@
     <div class="hl"><span class="hl-ico">{{ icon('download', 26) }}</span><div><b>Export formats</b><span>PDB, CSV, Excel, PNG, SVG, PDF and more</span></div></div>
   </div>
 </div>
+
+{# ---------- Video tutorial ---------- #}
+<section class="band v7 tut7" id="tutorial">
+  <div class="wrap">
+    <div class="tut-grid">
+      <div class="tut-copy reveal">
+        <div class="kicker">Video tutorial</div>
+        <h2>See MD Lab in <span class="grad-text">three and a half minutes</span></h2>
+        <p class="sub">A guided tour from sign-up to results: setting up a run, following it live, reading the analyses,
+          downloading the report, comparing replicates and learning what each plot means.</p>
+        <ul class="tut-points">
+          <li>English voice with on-screen captions</li>
+          <li>Jump straight to any chapter below the video</li>
+          <li>Prefer reading? The <a href="/help">full guide</a> and the <a href="/help/bn" hreflang="bn">বাংলা গাইড</a> cover the same steps.</li>
+        </ul>
+      </div>
+      <div class="reveal d1">{{ tutorial_player() }}</div>
+    </div>
+  </div>
+</section>
 
 {# ---------- 2.4 Platform features ---------- #}
 <section class="band v7 feat7" id="features">
@@ -262,4 +282,5 @@
 <script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js" defer></script>
 <script src="/static/hero.js?v={{ asset_v }}" defer></script>
 <script src="/static/home.js?v={{ asset_v }}" defer></script>
+<script src="/static/tutorial.js?v={{ asset_v }}" defer></script>
 {% endblock %}

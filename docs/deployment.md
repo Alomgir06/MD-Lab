@@ -98,3 +98,12 @@ with DKIM on the apex, and replies land in the Cloudflare Email Routing inbox.
 
 Any Linux VPS works: run `server/` with `uvicorn` behind Caddy or Nginx, set `MDLAB_TRUST_PROXY=1` and
 `MDLAB_SECURE_COOKIE=1`, and keep `MDLAB_DATA_DIR` backed up. SQLite is used when `DATABASE_URL` is unset.
+
+## Video tutorial
+
+The tutorial on the home page and the guides is HLS (a playlist plus ~6 s segments) stored in the
+database as `media/tutorial/*` and served by `/media/tutorial/NAME`. To replace it, run
+`python3 tools/make_tutorial_assets.py VIDEO.mp4 CAPTIONS.srt OUTDIR`, add the printed hashes to
+`MDLAB_ASSET_SHA256` (comma-separated), redeploy, and upload each zip at `/setup/assets`. Each zip
+stays under 4 MB because the host limits one upload to about 4.5 MB.
+

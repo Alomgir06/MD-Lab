@@ -364,6 +364,19 @@ check("compare API caps the detail", len(d["series"][0]["x"]) == 1500, len(d["se
 r = c.get("/static/compare.js")
 check("compare.js is served", r.status_code == 200 and "withDpi" in r.text, r.status_code)
 
+# ---- video tutorial (HLS files stored as media/tutorial/*) ----
+A.fput("media/tutorial/tutorial.m3u8", b"#EXTM3U\n#EXT-X-ENDLIST\n")
+A.fput("media/tutorial/tutorial-000.ts", b"\x47" * 188)
+r = c.get("/media/tutorial/tutorial.m3u8")
+check("tutorial playlist is served inline as HLS", r.status_code == 200 and "mpegurl" in r.headers["content-type"]
+      and r.headers["content-disposition"].startswith("inline"), (r.status_code, r.headers.get("content-type")))
+r = c.get("/media/tutorial/tutorial-000.ts")
+check("tutorial segment is served as video", r.status_code == 200 and r.headers["content-type"] == "video/mp2t", r.status_code)
+check("tutorial only serves video files", c.get("/media/tutorial/notes.txt").status_code == 404)
+r = c.get("/")
+check("home page has the video tutorial", 'data-hls="/media/tutorial/tutorial.m3u8"' in r.text and "tutorial.js" in r.text)
+check("guide has the video tutorial", "tutorial.js" in c.get("/help").text and "tutorial.js" in c.get("/help/bn").text)
+
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")
 shutil.rmtree(WORK, ignore_errors=True)
