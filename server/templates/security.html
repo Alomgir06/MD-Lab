@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Security{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Security{% endblock %}{% block description %}How MD Lab keeps your structures, simulations and account private and safe.{% endblock %}
 {% macro item(ic, title) -%}<div class="card sec-item"><span class="inst-ico">{{ icon(ic, 20) }}</span><div><h3>{{ title }}</h3>{{ caller() }}</div></div>{%- endmacro %}
 {% block full %}
 <section class="page-hero slim-hero"><div class="wrap">

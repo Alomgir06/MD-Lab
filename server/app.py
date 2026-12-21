@@ -960,24 +960,94 @@ def contact_alias():
 # Pages search engines should index. Everything under /jobs, /s, /admin and the
 # account pages is private, so robots.txt keeps crawlers out of them.
 PUBLIC_PAGES = ["/", "/help", "/help/bn", "/samples", "/pricing", "/about", "/publications",
-                "/terms", "/privacy"]
+                "/institutions", "/support", "/status", "/security",
+                "/terms", "/privacy", "/refund-policy"]
+templates.env.globals["public_pages"] = PUBLIC_PAGES
+
+# The names people search for. Kept in one place so the page titles, the structured data
+# and llms.txt all say the same thing.
+SITE_NAME = "MD Lab"
+SITE_ALT_NAMES = ["MD Lab BD", "MDLabBD", "mdlabbd", "Molecular Dynamics Laboratory",
+                  "MD Lab: Molecular Dynamics Laboratory"]
+FOUNDER_LINKS = ["https://alomgir-h.netlify.app/", "https://github.com/Alomgir06"]
+SITE_SUMMARY = ("MD Lab (MD Lab BD, Molecular Dynamics Laboratory) is a free online molecular dynamics "
+                "simulation platform for students and researchers. Upload a protein or a protein-ligand "
+                "complex, run it on a GPU with OpenMM or GROMACS, and get the trajectory, 20+ analyses, "
+                "MM-GBSA binding energy and a PDF report, with nothing to install.")
+templates.env.globals["site_summary"] = SITE_SUMMARY
+
+
+def site_jsonld() -> str:
+    """schema.org data for the home page: who MD Lab is, under every name people use for it."""
+    founder = {"@type": "Person", "@id": f"{PUBLIC_URL}/#founder", "name": "Alomgir Hossain",
+               "url": FOUNDER_LINKS[0], "sameAs": FOUNDER_LINKS,
+               "affiliation": {"@type": "Organization", "name": "University of Rajshahi"}}
+    graph = [
+        {"@type": "Organization", "@id": f"{PUBLIC_URL}/#organization", "name": SITE_NAME,
+         "alternateName": SITE_ALT_NAMES, "url": f"{PUBLIC_URL}/",
+         "logo": f"{PUBLIC_URL}/static/icon-192.png", "image": f"{PUBLIC_URL}/static/og-image.jpg",
+         "email": CONTACT["email"], "description": SITE_SUMMARY,
+         "founder": {"@id": f"{PUBLIC_URL}/#founder"},
+         "areaServed": "Worldwide",
+         "contactPoint": {"@type": "ContactPoint", "contactType": "customer support",
+                          "email": CONTACT["email"], "availableLanguage": ["English", "Bengali"]}},
+        founder,
+        {"@type": "WebSite", "@id": f"{PUBLIC_URL}/#website", "name": SITE_NAME,
+         "alternateName": SITE_ALT_NAMES, "url": f"{PUBLIC_URL}/", "inLanguage": ["en", "bn"],
+         "publisher": {"@id": f"{PUBLIC_URL}/#organization"}},
+        {"@type": "WebApplication", "@id": f"{PUBLIC_URL}/#app", "name": SITE_NAME,
+         "alternateName": SITE_ALT_NAMES, "url": f"{PUBLIC_URL}/",
+         "applicationCategory": "ScientificApplication",
+         "applicationSubCategory": "Molecular dynamics simulation", "operatingSystem": "Any (web browser)",
+         "browserRequirements": "A modern web browser", "description": SITE_SUMMARY,
+         "featureList": ["Molecular dynamics of proteins in water", "Protein-ligand complex simulation",
+                         "OpenMM and GROMACS engines on GPU", "AMBER ff14SB, ff19SB and CHARMM36 force fields",
+                         "Ligand parameters with OpenFF 2.1 (Sage) or GAFF2",
+                         "20+ automatic analyses: RMSD, RMSF, radius of gyration, SASA, hydrogen bonds, PCA, "
+                         "free energy landscape, DCCM, DSSP, contact map, clustering",
+                         "MM-GBSA binding free energy and per-residue energy", "Compare runs side by side",
+                         "PDF report and publication-quality figures",
+                         "Guides in English and Bengali, with a video tutorial"],
+         "isAccessibleForFree": True, "creator": {"@id": f"{PUBLIC_URL}/#founder"},
+         "publisher": {"@id": f"{PUBLIC_URL}/#organization"},
+         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "BDT",
+                    "description": "Free simulation time every month for every account"}},
+    ]
+    return json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False)
+
+
+templates.env.globals["site_jsonld"] = site_jsonld()
+
+# Crawlers that answer questions in AI tools. Named so it is plain that they are welcome on
+# the public pages; they get exactly the same rules as everyone else.
+AI_CRAWLERS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User",
+               "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot", "Applebot-Extended",
+               "Bingbot", "Googlebot", "DuckDuckBot", "CCBot", "meta-externalagent"]
+
+# IndexNow lets Bing (which ChatGPT and Copilot search through), Yandex, Naver and Seznam hear
+# about new pages straight away. The key is public by design: it only proves we own the site.
+INDEXNOW_KEY = "772f898c9a9cfc0248e0d06bb4e68071"
 
 
 @app.get("/robots.txt")
 def robots():
-    body = ("User-agent: *\n"
-            "Allow: /\n"
-            "Disallow: /jobs\n"
-            "Disallow: /s/\n"
-            "Disallow: /admin\n"
-            "Disallow: /account\n"
-            "Disallow: /projects\n"
-            "Disallow: /api/\n"
-            "Disallow: /login\n"
-            "Disallow: /signup\n"
-            "Disallow: /forgot\n"
-            "Disallow: /reset\n"
-            "Disallow: /verify\n"
+    rules = ("Allow: /\n"
+             "Disallow: /jobs\n"
+             "Disallow: /s/\n"
+             "Disallow: /admin\n"
+             "Disallow: /account\n"
+             "Disallow: /projects\n"
+             "Disallow: /api/\n"
+             "Disallow: /setup\n"
+             "Disallow: /login\n"
+             "Disallow: /signup\n"
+             "Disallow: /forgot\n"
+             "Disallow: /reset\n"
+             "Disallow: /verify\n")
+    body = ("# MD Lab (MD Lab BD, Molecular Dynamics Laboratory). Search engines and AI assistants\n"
+            "# are welcome on every public page. A plain-text summary for AI tools: /llms.txt\n"
+            "User-agent: *\n" + rules + "\n" +
+            "".join(f"User-agent: {a}\n" for a in AI_CRAWLERS) + rules +
             f"\nSitemap: {PUBLIC_URL}/sitemap.xml\n")
     return Response(body, media_type="text/plain")
 
@@ -992,6 +1062,116 @@ def sitemap():
     body = ('<?xml version="1.0" encoding="UTF-8"?>'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + "</urlset>")
     return Response(body, media_type="application/xml")
+
+
+@app.get(f"/{INDEXNOW_KEY}.txt")
+def indexnow_key():
+    return Response(INDEXNOW_KEY, media_type="text/plain")
+
+
+def llms_text(full: bool = False) -> str:
+    """A plain-text description of MD Lab for AI assistants (the llms.txt convention).
+    Numbers come from the live settings, so the text never promises more than the site gives."""
+    try:
+        st = settings()
+    except Exception:
+        st = dict(DEFAULT_SETTINGS)
+    try:
+        eng = engine_availability()
+    except Exception:
+        eng = {}
+
+    def g(key, default=""):
+        v = st.get(key, default)
+        try:
+            return f"{float(v):g}"
+        except (TypeError, ValueError):
+            return str(v)
+
+    gmx = bool(eng.get("gromacs", {}).get("offered"))
+    engines = "OpenMM or GROMACS" if gmx else "OpenMM (GROMACS is built in and is offered whenever a GROMACS GPU machine is connected)"
+    u = PUBLIC_URL
+    lines = [
+        "# MD Lab (MD Lab BD): Molecular Dynamics Laboratory",
+        "",
+        f"> {SITE_SUMMARY}",
+        "",
+        f"Website: {u}/",
+        "Also known as: MD Lab, MD Lab BD, MDLabBD, mdlabbd, Molecular Dynamics Laboratory.",
+        "Founder and developer: Alomgir Hossain (University of Rajshahi, Bangladesh), co-founder and trainer "
+        "of the Computational Biosciences and Chemistry Research Organization (CBC RO). "
+        f"Personal website: {FOUNDER_LINKS[0]}",
+        f"Contact: {CONTACT['email']}",
+        "Languages: English, with a full guide in Bengali.",
+        "",
+        "## What MD Lab does",
+        "",
+        "- Runs molecular dynamics (MD) simulations in the browser: no installation, no cluster, no GPU of your own.",
+        f"- Engines: {engines}, on a cloud GPU.",
+        "- Systems: a protein in water, or a docked protein-ligand complex.",
+        "- Input: a PDB ID or a file (PDB, mmCIF/CIF, PQR, GRO, PDBQT); ligands as SDF, MOL, MOL2, PDBQT or PDB, with an optional SMILES.",
+        "- Force fields: AMBER ff14SB, ff19SB or CHARMM36 for the protein; OpenFF 2.1 (Sage) or GAFF2 with AM1-BCC charges for ligands (ACPYPE for GROMACS).",
+        "- Protocol: PDBFixer preparation, solvation with NaCl, minimization, NVT and NPT equilibration with restraints, then free production (2 fs, or 4 fs with hydrogen mass repartitioning).",
+        "- Automatic analysis (20+): RMSD, RMSF, radius of gyration, SASA, hydrogen bonds, convergence check, 2D RMSD, clustering, PCA, free energy landscape, DCCM, DSSP secondary structure, contact map, energy, temperature, density and box volume.",
+        "- For complexes: ligand RMSD, ligand distance, binding residues, ligand hydrogen bonds and SASA, interaction fingerprint, MM-GBSA binding free energy and per-residue energy.",
+        "- Results: an interactive 3D viewer, figures at 300 dpi (PNG, JPG, TIFF, PDF, SVG, EPS), data tables (CSV, TSV, Excel, XVG), structures, the trajectory (XTC), a PDF report and the input files to repeat the run.",
+        "- Compare page: plot the same analysis for several runs, with replicate mean and standard deviation, smoothing and publication-ready downloads.",
+        "- Share a finished run with a private link.",
+        "",
+        "## Price",
+        "",
+        f"- Free: every account gets {g('free_monthly_ns', '25')} ns of simulation every month, with free runs of up to {g('free_job_max_ns', '25')} ns.",
+        f"- More time: {g('pack_price_bdt', '1000')} BDT per {g('pack_ns', '100')} ns pack, paid by card or mobile banking in Bangladesh.",
+        "- Built for students and researchers, especially in Bangladesh and other places where GPU time is hard to get.",
+        "",
+        "## Main pages",
+        "",
+        f"- [Home]({u}/): what MD Lab is and how to start",
+        f"- [Guide and documentation]({u}/help): how to submit a run, how MD, OpenMM and GROMACS work, and what every analysis means",
+        f"- [Bengali guide]({u}/help/bn): the guide in Bengali",
+        f"- [Sample results]({u}/samples): every figure and table from a real run",
+        f"- [Pricing]({u}/pricing): free tier and access packs",
+        f"- [About]({u}/about): why MD Lab exists and who built it",
+        f"- [Research publications]({u}/publications): work done with MD Lab",
+        f"- [Support]({u}/support): help and contact",
+        "",
+        "## How to cite",
+        "",
+        "Hossain, A. MD Lab: molecular dynamics simulations on GPU for students. Computational Biosciences "
+        f"and Chemistry Research Organization, 2026. {u}",
+        "Please also cite the engine (OpenMM or GROMACS) and the analysis tools (MDTraj, DSSP).",
+    ]
+    if full:
+        lines += [
+            "",
+            "## How to run a simulation",
+            "",
+            "1. Create a free account with your name and email, and confirm the email.",
+            "2. Upload the protein (or give a PDB ID). For a complex, upload the receptor and the docked ligand pose from the same docking run.",
+            "3. Choose the engine, the system type and the force fields.",
+            "4. Set the production time, temperature (default 300 K), pressure (1 bar), salt (0.15 M NaCl) and box padding (1.0 nm).",
+            "5. Submit. The job page shows the stage, progress, speed in ns/day and the live log.",
+            "6. Download the figures, data, trajectory and PDF report when it finishes.",
+            "",
+            "## Frequently asked",
+            "",
+            "- Is MD Lab free? Yes, every account gets free simulation time each month. Longer runs use paid packs.",
+            "- Do I need to install anything? No. Everything runs on MD Lab's GPU machines; you only need a browser.",
+            "- Which engine should I use? Both give the same protocol, figures and report. GROMACS also returns its own .tpr, .top, .mdp and .log files.",
+            "- Is my data private? Jobs are visible only to their owner unless the owner makes a share link.",
+            "- Is there a Bengali guide? Yes, at /help/bn, and a video tutorial on the home page and in the guides.",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+@app.get("/llms.txt")
+def llms_txt():
+    return Response(llms_text(), media_type="text/plain; charset=utf-8")
+
+
+@app.get("/llms-full.txt")
+def llms_full_txt():
+    return Response(llms_text(full=True), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/signup", response_class=HTMLResponse)

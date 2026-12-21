@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_tutorial.html" import tutorial_player %}{% block title %}Molecular dynamics online{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_tutorial.html" import tutorial_player %}{% block fulltitle %}MD Lab BD: Molecular Dynamics Laboratory | Free Online MD Simulation{% endblock %}{% block description %}MD Lab BD (Molecular Dynamics Laboratory) is a free online molecular dynamics simulation server for students: run proteins and protein-ligand complexes with OpenMM or GROMACS on GPU and get 20+ analyses, MM-GBSA and a PDF report.{% endblock %}
 {% block full %}
 <section class="hero hero6">
   <svg class="hero-doodle" viewBox="0 0 420 260" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2">
@@ -32,9 +32,9 @@
     <path d="M0 132 C 420 140, 820 112, 1100 96 S 1380 70, 1440 56 V140 H0z" fill="url(#hw1)"/></svg>
   <div class="wrap wrap-wide hero-grid">
     <div class="hero-copy">
-      <span class="eyebrow eyebrow-caps"><span class="pulse"></span> Molecular Dynamics <i>•</i> OpenMM <i>•</i> GROMACS <i>•</i> GPU</span>
+      <span class="eyebrow eyebrow-caps"><span class="pulse"></span> MD Lab BD <i>•</i> Molecular Dynamics Laboratory</span>
       <h1>Molecular dynamics in your browser, <span class="grad-text">free for students.</span></h1>
-      <p class="lead">Upload a structure, pick how long to run, and get the trajectory, 20+ analyses and a PDF report. No cluster, no installation, {{ settings.free_monthly_ns }} ns free every month.</p>
+      <p class="lead">MD Lab runs molecular dynamics with OpenMM or GROMACS on a GPU. Upload a structure, pick how long to run, and get the trajectory, 20+ analyses and a PDF report. No cluster, no installation, {{ settings.free_monthly_ns }} ns free every month.</p>
       <div class="ctas">
         <a class="btn primary big" href="{{ '/submit' if user else '/signup' }}">{{ icon('bolt', 18) }} Start Free Simulation {{ icon('arrow', 18) }}</a>
         <a class="btn ghost big" href="/samples">{{ icon('play', 18) }} Explore Sample Results</a>

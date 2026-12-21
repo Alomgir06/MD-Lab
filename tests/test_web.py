@@ -271,6 +271,39 @@ check("robots keeps crawlers out of job pages", "Disallow: /jobs" in robots)
 check("sitemap lists the public pages", c.get("/sitemap.xml").text.count("<loc>") >= 9,
       c.get("/sitemap.xml").text.count("<loc>"))
 
+# --- search engines and AI tools can find and describe MD Lab
+sm = c.get("/sitemap.xml").text
+check("sitemap has the Bengali guide", "https://www.mdlabbd.com/help/bn" in sm)
+check("sitemap has no private pages", "/jobs" not in sm and "/admin" not in sm and "/login" not in sm)
+check("robots names AI crawlers", "User-agent: GPTBot" in robots and "User-agent: PerplexityBot" in robots)
+check("AI crawlers are also kept out of job pages",
+      robots.split("User-agent: GPTBot")[1].count("Disallow: /jobs") == 1)
+home = c.get("/").text
+check("home title names MD Lab BD", "<title>MD Lab BD: Molecular Dynamics Laboratory" in home)
+check("home has a canonical link", '<link rel="canonical" href="https://www.mdlabbd.com/">' in home)
+m = re.search(r'<script type="application/ld\+json">(.*?)</script>', home, re.S)
+check("home has structured data", bool(m))
+if m:
+    ld = json.loads(m.group(1))
+    names = [n for g in ld["@graph"] for n in g.get("alternateName", [])]
+    check("structured data lists the other names", "MD Lab BD" in names and "Molecular Dynamics Laboratory" in names)
+    check("structured data names the founder",
+          any(g.get("name") == "Alomgir Hossain" for g in ld["@graph"]))
+helpp = c.get("/help").text
+check("guide has its own title", "<title>Molecular dynamics guide and documentation | MD Lab BD</title>" in helpp)
+check("guide has its own canonical", '<link rel="canonical" href="https://www.mdlabbd.com/help">' in helpp)
+check("guide links the Bengali version", 'hreflang="bn"' in helpp)
+check("structured data only on the home page", "application/ld+json" not in helpp)
+check("login page is noindex", 'name="robots" content="noindex"' in c.get("/login").text)
+lt = c.get("/llms.txt")
+check("llms.txt is served as text", lt.status_code == 200 and lt.headers["content-type"].startswith("text/plain"))
+check("llms.txt names MD Lab BD and the founder", "MD Lab BD" in lt.text and "Alomgir Hossain" in lt.text)
+check("llms.txt gives the contact", "contact@mdlabbd.com" in lt.text)
+lf = c.get("/llms-full.txt")
+check("llms-full.txt has the how-to", lf.status_code == 200 and "How to run a simulation" in lf.text)
+ik = c.get(f"/{A.INDEXNOW_KEY}.txt")
+check("IndexNow key file is served", ik.status_code == 200 and ik.text == A.INDEXNOW_KEY)
+
 # --- the protonation choice, repeating a run with a new seed, and freeing storage by hand
 print("-- protonation, replicates and storage --")
 login("owner@example.com", "pw123456")

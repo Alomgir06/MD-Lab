@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}System status{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}System status{% endblock %}{% block description %}Live status of the MD Lab website, database and GPU simulation machines.{% endblock %}
 {% macro row(name, state, detail) -%}
 <div class="st-row"><span class="st-dot st-{{ state }}"></span><b>{{ name }}</b>
   <span class="st-state st-{{ state }}">{{ {'ok':'Working','warn':'Limited','down':'Not responding','off':'Not connected','na':'Not monitored'}[state] }}</span>

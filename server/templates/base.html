@@ -4,13 +4,20 @@
 <html lang="{{ page_lang|default('en') }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}MD Lab{% endblock %} · MD Lab</title>
-<meta name="description" content="MD Lab is a computational structural biology and molecular simulation platform: run molecular dynamics of proteins and protein-ligand complexes online with OpenMM or GROMACS on GPU, with automatic publication-quality analysis.">
+{% set canon_path = path if path in public_pages else None %}
+<title>{% block fulltitle %}{% block title %}MD Lab{% endblock %} | MD Lab BD{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ site_summary }}{% endblock %}">
+{% if canon_path %}<link rel="canonical" href="{{ public_url }}{{ canon_path }}">{% else %}<meta name="robots" content="noindex">{% endif %}
+<meta name="application-name" content="MD Lab">
 <meta name="theme-color" content="#10243A">
-<meta property="og:site_name" content="MD Lab"><meta property="og:type" content="website">
-<meta property="og:title" content="MD Lab · From Molecular Simulation to Scientific Discovery.">
-<meta property="og:description" content="Run. Analyze. Visualize. Discover. Molecular dynamics with OpenMM or GROMACS on GPU, with automatic analysis.">
+<meta property="og:site_name" content="MD Lab BD"><meta property="og:type" content="website">
+{% if canon_path %}<meta property="og:url" content="{{ public_url }}{{ canon_path }}">{% endif %}
+<meta property="og:title" content="{{ self.fulltitle() }}">
+<meta property="og:description" content="{{ self.description() }}">
 <meta property="og:image" content="{{ public_url }}/static/og-image.jpg"><meta name="twitter:card" content="summary_large_image">
+{% if path == '/help/bn' %}<link rel="alternate" hreflang="bn" href="{{ public_url }}/help/bn"><link rel="alternate" hreflang="en" href="{{ public_url }}/help">{% elif path == '/help' %}<link rel="alternate" hreflang="en" href="{{ public_url }}/help"><link rel="alternate" hreflang="bn" href="{{ public_url }}/help/bn">{% endif %}
+<link rel="alternate" type="text/plain" title="MD Lab for AI assistants" href="/llms.txt">
+{% if path == '/' %}<script type="application/ld+json">{{ site_jsonld|safe }}</script>{% endif %}
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -83,7 +90,7 @@
   <div class="cols cols7">
     <div class="brand-col"><a href="/" class="f-logo" aria-label="MD Lab home"><img class="logo-l" src="/static/mdlab-logo-lg.webp?v={{ asset_v }}" alt="MD Lab, Molecular Dynamics Laboratory" width="229" height="66"><img class="logo-d" src="/static/mdlab-logo-lg-dark.webp?v={{ asset_v }}" alt="" width="229" height="66"></a>
       <p class="f-tag">From Molecular Simulation to Scientific Discovery.</p>
-      <p>Molecular dynamics online with OpenMM or GROMACS on GPU, with the analysis done for you.</p></div>
+      <p>MD Lab BD, the Molecular Dynamics Laboratory: molecular dynamics online with OpenMM or GROMACS on GPU, with the analysis done for you.</p></div>
     <div><b>Product</b><a href="/submit">Simulate</a><a href="/samples">Sample Results</a><a href="/pricing">Pricing</a><a href="/dashboard">Dashboard</a></div>
     <div><b>Resources</b><a href="/help">Documentation</a><a href="/help/bn">বাংলা গাইড</a><a href="/help#quick-start">Tutorials</a><a href="/support">Help Centre</a><a href="/status">System Status</a></div>
     <div><b>Company</b><a href="/about">About MD Lab</a><a href="/about#contact">Contact</a><a href="/publications">Research Publications</a><a href="/institutions">Institutions</a></div>
