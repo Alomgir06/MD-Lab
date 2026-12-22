@@ -1632,3 +1632,8 @@ footer .legal a { display: inline; padding: 0; white-space: nowrap; font-weight:
 .policy ul { padding-left: 22px; margin: 6px 0 10px; }
 .policy li { margin: 4px 0; }
 .policy-summary { padding: 14px 18px; margin: 14px 0 6px; border-left: 4px solid var(--blue); color: var(--ink-2); line-height: 1.6; }
+
+/* v7.8 · page-hero protein: the ribbon script places it in the free space right of the text */
+.page-hero .mol-canvas { left: 0; width: 100%; opacity: .9; }
+[data-theme="dark"] .page-hero .mol-canvas { opacity: 1; }
+@media (max-width: 900px) { .page-hero .mol-canvas { display: block; } }

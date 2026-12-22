@@ -8,7 +8,7 @@ items = [("mdlab_site.py", os.path.join(root, "app.py"))]
 tdir = os.path.join(root, "templates")
 items += sorted(("templates/" + f, os.path.join(tdir, f)) for f in os.listdir(tdir) if f.endswith(".html"))
 sdir = os.path.join(root, "static")
-items += sorted(("static/" + f, os.path.join(sdir, f)) for f in os.listdir(sdir) if f.endswith((".css", ".js", ".svg", ".webp", ".png", ".ico", ".jpg")))
+items += sorted(("static/" + f, os.path.join(sdir, f)) for f in os.listdir(sdir) if f.endswith((".css", ".js", ".json", ".svg", ".webp", ".png", ".ico", ".jpg")))
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for name, path in items:
         info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))

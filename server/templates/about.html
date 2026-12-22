@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}About MD Lab, the Molecular Dynamics Laboratory{% endblock %}{% block description %}Why MD Lab (MD Lab BD) exists and who built it: a free online molecular dynamics platform for students, founded by Alomgir Hossain.{% endblock %}
 {% block full %}
 <section class="page-hero">
+  <canvas class="mol-canvas" data-mol data-src="/static/villin-ribbon.json?v={{ asset_v }}" aria-hidden="true"></canvas>
   <div class="wrap">
     <span class="eyebrow">About MD Lab</span>
     <h1>Molecular dynamics should not be a <span class="grad-text">privilege.</span></h1>
