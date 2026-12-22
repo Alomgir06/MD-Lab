@@ -11,10 +11,13 @@
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Cancel</button></form>{% endif %}
   {% if 'report.pdf' in files %}<a class="btn primary small" href="{{ base }}/files/report.pdf">PDF report</a>{% endif %}
   {% if files %}<a class="btn small" href="{{ base }}/download">Download everything (.zip)</a>{% endif %}
-  <a class="btn small" href="{{ base }}/inputs.zip">Input files &amp; run script</a>
+  {% if not job.results_deleted %}<a class="btn small" href="{{ base }}/inputs.zip">Input files &amp; run script</a>{% endif %}
   {% if not shared and job.status in ('done','failed','cancelled') %}
   <form class="inline" method="post" action="/jobs/{{ job.id }}/rerun" onsubmit="return confirm('Run this system again with a new random seed? Everything else stays the same.')">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Run again, new seed</button></form>{% endif %}
+  {% if not shared and job.status in ('done','failed','cancelled') and not job.results_deleted %}
+  <form class="inline" method="post" action="/jobs/{{ job.id }}/delete-files" onsubmit="return confirm('Delete the input files and all results of this run now? Any share link will stop working. This cannot be undone.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Delete files</button></form>{% endif %}
   </div>
 </div>
 {% if err %}<div class="err">{{ err }}</div>{% endif %}
@@ -41,8 +44,8 @@
 {% endif %}
 
 {% if job.status=='failed' %}<div class="err"><b>The simulation stopped.</b> {{ job.error }}{% if job.billing=='paid' %} The paid time was returned to your balance.{% endif %}</div>{% endif %}
-{% if job.results_deleted %}<div class="note">The result files of this run were removed {{ settings.result_retention_days }} days after it finished, to keep storage free. Please download results soon after a run ends.</div>{% endif %}
-{% if job.trimmed %}<div class="note">The trajectory and the full final system of this run were removed {{ settings.trajectory_retention_days }} days after it finished, to keep storage free. The figures, tables, report and structure files are all still here.</div>{% endif %}
+{% if job.results_deleted %}<div class="note">{% if job.deleted_by_owner %}The input files and results of this run were deleted at your request.{% else %}The input files and results of this run were removed {{ settings.result_retention_days }} days after it finished, as the <a href="/privacy#retention">privacy policy</a> describes. Please download results soon after a run ends.{% endif %}</div>{% endif %}
+{% if job.trimmed and not job.results_deleted %}<div class="note">The trajectory and the full final system of this run were removed {{ settings.trajectory_retention_days }} days after it finished, to keep storage free. The figures, tables, report and structure files are all still here.</div>{% endif %}
 {% if job.status=='cancelled' %}<div class="note">This simulation was cancelled.{% if job.refunded_ns %} {{ job.refunded_ns|round(2) }} ns were returned to your balance.{% endif %}</div>{% endif %}
 
 {% if summary %}
@@ -96,11 +99,11 @@
 <p class="small muted">Load <code>trajectory_solute.xtc</code> with <code>topology_solute.pdb</code> in VMD, PyMOL, ChimeraX or MDAnalysis. Water and ions are left out of the trajectory to keep it small; the final full system is also included.</p>
 {% endif %}
 
-{% if not shared %}
+{% if not shared and not job.results_deleted %}
 <h3 id="share">Share this result</h3>
 <div class="card">
 {% if job.share_token %}
-  <p class="small">Anyone with this link can see this page and download its files. They cannot see your other runs or your account.</p>
+  <p class="small">Anyone with this link can see this page and download its files. They cannot see your other runs or your account.{% if settings.result_retention_days|string != '0' %} The link stops working when the run's files are deleted.{% endif %}</p>
   <p><input class="input" readonly id="sharelink" value="{{ public_url }}/s/{{ job.share_token }}" style="width:100%;font-family:monospace;font-size:13px"></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button class="btn small" id="copyshare">Copy link</button>
@@ -108,7 +111,7 @@
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Turn the link off</button></form>
   </div>
 {% else %}
-  <p class="small">Make a read-only link you can send to a supervisor or a co-author, or put in a paper. No MD Lab account needed to open it.</p>
+  <p class="small">Make a read-only link you can send to a supervisor or a co-author. No MD Lab account is needed to open it.{% if settings.result_retention_days|string != '0' %} The link works until the run's files are deleted, {{ settings.result_retention_days }} days after the run finishes.{% endif %}</p>
   <form class="inline" method="post" action="/jobs/{{ job.id }}/share">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Create a share link</button></form>
 {% endif %}

@@ -102,7 +102,9 @@
  <td><form class="inline" method="post" action="/admin/users/{{ u.id }}/credit" style="display:flex;gap:6px"><input type="hidden" name="csrf" value="{{ csrf }}">
    <input type="number" name="ns" step="any" placeholder="ns" style="width:80px;padding:6px"><button class="btn small">Add</button></form></td>
  <td>{% if not u.is_admin %}<form method="post" action="/admin/users/{{ u.id }}/ban"><input type="hidden" name="csrf" value="{{ csrf }}">
-   <input type="hidden" name="banned" value="{{ 0 if u.is_banned else 1 }}"><button class="btn small {{ '' if u.is_banned else 'danger' }}">{{ 'Unblock' if u.is_banned else 'Block' }}</button></form>{% endif %}</td>
+   <input type="hidden" name="banned" value="{{ 0 if u.is_banned else 1 }}"><button class="btn small {{ '' if u.is_banned else 'danger' }}">{{ 'Unblock' if u.is_banned else 'Block' }}</button></form>
+   <form method="post" action="/admin/users/{{ u.id }}/delete" style="margin-top:6px" onsubmit="var e=prompt('Delete this account, all its runs and files for good? Type the account email to confirm:');if(!e)return false;this.confirm_email.value=e;return true;">
+   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="confirm_email" value=""><button class="btn small danger" title="On the user's request: deletes the account, its runs and files">Delete</button></form>{% endif %}</td>
 </tr>{% endfor %}
 </table></div>
 

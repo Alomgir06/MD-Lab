@@ -422,6 +422,73 @@ r = c.get("/")
 check("home page has the video tutorial", 'data-hls="/media/tutorial/tutorial.m3u8"' in r.text and "tutorial.js" in r.text)
 check("guide has the video tutorial", "tutorial.js" in c.get("/help").text and "tutorial.js" in c.get("/help/bn").text)
 
+# ---- final policies, founder profile, deleting a run's files, deleting an account ----
+for p in ["/terms", "/privacy", "/refund-policy"]:
+    r = c.get(p)
+    check(f"{p} has no draft note", "Draft for the site owner" not in r.text and "[Add postal" not in r.text
+          and "[14]" not in r.text and "Last updated" in r.text)
+with A.db(write=True) as cur:
+    cur.execute("UPDATE settings SET value='30' WHERE key='result_retention_days'")
+A.settings.cache_clear() if hasattr(A.settings, "cache_clear") else None
+r = c.get("/privacy")
+check("privacy states the 30-day deletion", "deleted automatically 30 days after a" in r.text, r.status_code)
+check("privacy names who can see data", "share link" in r.text and "site administrator" in r.text)
+r = c.get("/about")
+check("about shows the founder photo and profiles", "/static/founder-alomgir.webp" in r.text
+      and "orcid.org/0000-0002-7966-7240" in r.text and "scholar.google.com" in r.text and "researchgate.net" in r.text)
+check("founder photo is served", c.get("/static/founder-alomgir.webp").status_code == 200)
+
+login("owner@example.com", "pw123456")
+with A.db() as cur:
+    uid = cur.execute("SELECT id FROM users WHERE email='owner@example.com'").fetchone()["id"]
+DJ = "deljob000001"
+with A.db() as cur:
+    jp = cur.execute("SELECT params FROM jobs WHERE id=?", (JID,)).fetchone()["params"]
+with A.db(write=True) as cur:
+    cur.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,finished_at,prod_ns,"
+                "last_update,share_token) VALUES(?,?,?,?,?,'done','done',?,?,1,?,?)",
+                (DJ, uid, "To delete", "protein", jp, A.iso(), A.iso(), A.iso(), "deltoken123"))
+A.fput(f"jobs/{DJ}/input/protein.pdb", b"ATOM\n")
+A.fput(f"jobs/{DJ}/results/rmsd.csv", b"t,rmsd\n0,0\n")
+pub2 = TestClient(A.app, follow_redirects=False)
+check("share link works before deleting", pub2.get("/s/deltoken123").status_code == 200)
+page = c.get(f"/jobs/{DJ}")
+check("job page offers Delete files", f"/jobs/{DJ}/delete-files" in page.text)
+t = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+r = c.post(f"/jobs/{DJ}/delete-files", data={"csrf": t})
+check("delete files redirects", r.status_code == 303, r.status_code)
+check("run files are gone", not A.flist(f"jobs/{DJ}/results") and not A.flist(f"jobs/{DJ}/input"))
+with A.db() as cur:
+    dj = cur.execute("SELECT * FROM jobs WHERE id=?", (DJ,)).fetchone()
+check("run is marked deleted by its owner", dj["results_deleted"] == 1 and dj["deleted_by_owner"] == 1 and not dj["share_token"])
+check("share link stops after deleting", pub2.get("/s/deltoken123").status_code == 404)
+check("job page says the files were deleted", "deleted at your request" in c.get(f"/jobs/{DJ}").text)
+
+# an account deleted by the admin on request
+with A.db(write=True) as cur:
+    cur.execute("INSERT INTO users(email,name,pw_hash,created_at) VALUES('gone@example.com','Gone','x',?)", (A.iso(),))
+    gid = cur.execute("SELECT id FROM users WHERE email='gone@example.com'").fetchone()["id"]
+    cur.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,finished_at,prod_ns,"
+                "last_update) VALUES('gonejob00001',?,?,?,?,'done','done',?,?,1,?)",
+                (gid, "Old", "protein", jp, A.iso(), A.iso(), A.iso()))
+A.fput("jobs/gonejob00001/results/rmsd.csv", b"x")
+adm = TestClient(A.app, follow_redirects=False)
+ta = re.search(r'name="csrf" value="([^"]+)"', adm.get("/login").text).group(1)
+adm.post("/login", data={"email": "admin@example.com", "password": "adminpw12345", "csrf": ta})
+ap = adm.get("/admin")
+check("admin page offers account deletion", f"/admin/users/{gid}/delete" in ap.text, ap.status_code)
+ta = re.search(r'name="csrf" value="([^"]+)"', ap.text).group(1)
+adm.post(f"/admin/users/{gid}/delete", data={"csrf": ta, "confirm_email": "wrong@example.com"})
+with A.db() as cur:
+    still = cur.execute("SELECT id FROM users WHERE id=?", (gid,)).fetchone()
+check("a wrong confirmation email deletes nothing", still is not None)
+r = adm.post(f"/admin/users/{gid}/delete", data={"csrf": ta, "confirm_email": "Gone@example.com"})
+with A.db() as cur:
+    gone_u = cur.execute("SELECT id FROM users WHERE id=?", (gid,)).fetchone()
+    gone_j = cur.execute("SELECT id FROM jobs WHERE user_id=?", (gid,)).fetchone()
+check("account, runs and files are deleted", gone_u is None and gone_j is None and not A.flist("jobs/gonejob00001/results"),
+      r.status_code)
+
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")
 shutil.rmtree(WORK, ignore_errors=True)

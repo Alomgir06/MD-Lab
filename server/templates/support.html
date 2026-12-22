@@ -30,8 +30,8 @@
       {{ qa("How much is free?", "Every account gets " ~ settings.free_monthly_ns ~ " ns of free simulation time each month, for runs up to " ~ settings.free_job_max_ns ~ " ns.", "free credit monthly") }}
       {{ qa("What happens to paid time if a run fails?", "All of it comes back to your balance automatically. If you cancel a paid run, the unused part comes back.", "refund failed paid credit") }}
       {{ qa("I forgot my password.", "Send a support request below from the email you signed up with, and we will help you reset it.", "password login forgot reset") }}
-      {{ qa("How long are my results kept?", "Download what you need: result files are deleted " ~ settings.result_retention_days ~ " days after a run finishes.", "delete keep retention download") }}
-      {{ qa("Who can see my structures and results?", "Only you and the site administrator.", "privacy private data") }}
+      {{ qa("How long are my results kept?", "Download what you need: input files and results are deleted automatically " ~ settings.result_retention_days ~ " days after a run finishes. You can delete a run sooner with Delete files on its page.", "delete keep retention download") }}
+      {{ qa("Who can see my structures and results?", "You, anyone you send a share link to, and the site administrator when needed for support or safety. See the privacy policy.", "privacy private data share") }}
       {{ qa("Can my lab or department buy time together?", "Yes. See the institutions page or send us a request.", "group lab university bulk") }}
     </div>
     <p class="muted" id="nofaq" hidden>No questions match. Try another word or send us a request below.</p>

@@ -1,30 +1,243 @@
 {% extends "base.html" %}{% block title %}{{ {'terms':'Terms of service','privacy':'Privacy policy','refund':'Refund policy'}[page] }}{% endblock %}
 {% block body %}
-<div class="section" style="max-width:820px">
-<div class="note"><b>Draft for the site owner to review.</b> This text is a starting point and is not legal advice. Please check it, add your business name, address and contact details, and have it reviewed before taking payments.</div>
+{% set keep_days = settings.result_retention_days|string %}
+{% set trim_days = settings.trajectory_retention_days|string %}
+<div class="section policy" style="max-width:820px">
+<p class="small muted">Last updated: {{ policy_updated }} · Applies to MD Lab (mdlabbd.com)</p>
 {% if page == 'terms' %}
 <h2>Terms of service</h2>
-<p>By creating an account on MD Lab you agree to these terms.</p>
-<h3>The service</h3><p>MD Lab runs molecular dynamics simulations of the structures you upload and produces analysis files. Results are computed with open-source software (OpenMM, GROMACS, MDTraj, MDAnalysis and others) using standard protocols. You are responsible for checking that a protocol suits your scientific question and for how you use the results.</p>
-<h3>Accounts and fair use</h3><p>One account per person. Do not share accounts, upload material you have no right to use, try to disrupt the service, or use it to run anything other than the simulations offered. We may limit, suspend or close accounts that break these rules.</p>
-<h3>Free and paid time</h3><p>Free time, paid packs, limits and prices are shown on the <a href="/pricing">pricing page</a> and may change; changes do not affect time you have already bought. Paid time does not expire while the service operates.</p>
-<h3>Availability</h3><p>We aim to run every job promptly but cannot guarantee a completion time. Jobs may wait in a queue when demand is high.</p>
-<h3>Liability</h3><p>The service is provided as is. To the extent the law allows, MD Lab is not liable for indirect losses arising from use of the service or its results.</p>
-<h3>Contact</h3><p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
-<p class="small muted">[Add postal address here.]</p>
+<div class="card policy-summary"><b>In short:</b> MD Lab is a free research and teaching tool. Use it fairly, upload only
+files you are allowed to share and that hold no personal or patient information, check your results before you
+publish them, and download what you need{% if keep_days != '0' %}, because files are deleted after {{ keep_days }} days{% endif %}.</div>
+
+<h3>1. Who we are and what these terms cover</h3>
+<p>MD Lab (also called MD Lab BD, the Molecular Dynamics Laboratory) is an online service for running molecular
+dynamics simulations and analysing their results. It is run by its founder, Alomgir Hossain, in Rajshahi, Bangladesh.
+"We" and "us" mean MD Lab. These terms apply to everyone who visits the site or creates an account. By creating an
+account or submitting a simulation you agree to them, together with the <a href="/privacy">privacy policy</a> and the
+<a href="/refund-policy">refund policy</a>.</p>
+
+<h3>2. Who can use MD Lab</h3>
+<p>MD Lab is meant for students, researchers and teachers. You must be at least 13 years old to create an account. If
+you are under 18, please use MD Lab with the knowledge of a parent, guardian or teacher. Each account is for one
+person. Do not share your account or let someone else sign in as you. You are responsible for what happens under your
+account, so keep your password safe and tell us at once if you think someone else has used it.</p>
+
+<h3>3. The service</h3>
+<p>MD Lab prepares the structures you upload, runs them on GPU computers with open-source software (OpenMM, GROMACS,
+MDTraj, MDAnalysis and others) using standard, documented protocols, and gives you the trajectory, figures, tables
+and a report. You decide whether a protocol suits your scientific question. We may add, change or remove features,
+limits and engines as the service develops, and the current limits are always shown on the
+<a href="/pricing">pricing page</a> and in the <a href="/help">guide</a>.</p>
+
+<h3>4. Research and teaching use only</h3>
+<p>Results from MD Lab are computer simulations. They are meant for research and teaching and are not a substitute for
+experiments. They must not be used to diagnose, treat or make decisions about any person, or as the only basis for a
+safety, medical or regulatory decision. Please check your results, and if you publish them, describe the method and
+<a href="/help#cite">cite MD Lab</a>.</p>
+
+<h3>5. What you may upload</h3>
+<ul>
+  <li>Upload only structures and files that you made, that are public, or that you have permission to use.</li>
+  <li>Do not upload personal data, patient or health records, or anything that identifies a person. Protein and ligand
+    structures never need it.</li>
+  <li>Do not upload material that is confidential to someone else, or that you are not allowed to share with an online
+    service.</li>
+  <li>You keep all rights to your uploads and your results. You give us only the permission we need to store, process
+    and show them to you, and to anyone you share them with, so that we can run the service.</li>
+</ul>
+
+<h3>6. Fair use</h3>
+<p>To keep the free service open to everyone, please do not:</p>
+<ul>
+  <li>create several accounts to get more free time, or get around the limits on runs, length or storage;</li>
+  <li>try to reach another user's runs, files or account, or test the site's security without telling us first (see
+    the <a href="/security">security page</a>);</li>
+  <li>overload, disrupt, scrape or reverse-engineer the service, or run anything other than the simulations offered;</li>
+  <li>use MD Lab for anything unlawful, or to design or study agents meant to harm people;</li>
+  <li>upload malicious files or anything meant to damage the service or other users.</li>
+</ul>
+<p>We may refuse, stop or delete a run, and limit, suspend or close an account, that breaks these terms or puts the
+service or other users at risk. Where we can, we will tell you why.</p>
+
+<h3>7. Free and paid time</h3>
+<p>MD Lab is free to use at present, within the monthly free time and the per-run limits shown on the
+<a href="/pricing">pricing page</a>. A run that fails, or that you cancel before it starts, does not count against your
+free time. If paid simulation time is offered in future, its price, payment methods and refund terms will be shown on
+the pricing page and in the <a href="/refund-policy">refund policy</a> before you pay, and later price changes will not
+affect time you have already bought.</p>
+
+<h3>8. Keeping your files</h3>
+<p>MD Lab is not a long-term archive.{% if keep_days != '0' %} The input files and results of every run are deleted
+automatically {{ keep_days }} days after the run finishes{% if trim_days != '0' %}, and the large trajectory file is
+removed after {{ trim_days }} days{% endif %}.{% endif %} You can also delete a run's files sooner yourself. Please
+download everything you need soon after a run ends. The <a href="/privacy#retention">privacy policy</a> gives the
+details.</p>
+
+<h3>9. Availability</h3>
+<p>We aim to run every job promptly but cannot promise a completion time. Jobs may wait in a queue when demand is high,
+and the service may pause for maintenance, upgrades or problems with the computers or companies we rely on.</p>
+
+<h3>10. No warranty</h3>
+<p>MD Lab is provided "as is" and "as available". We work carefully, but we do not promise that the service will be
+free of errors or interruptions, that every simulation will finish, or that results will be correct or suitable for a
+particular purpose.</p>
+
+<h3>11. Limitation of liability</h3>
+<p>To the fullest extent the law allows, MD Lab and its founder are not liable for any indirect or consequential loss,
+or for loss of data, research time, publications, grants or opportunities, arising from use of the service or its
+results. If we are found liable for anything else, our total liability is limited to the amount you paid MD Lab in the
+12 months before the claim, which is nothing for free use. Nothing in these terms limits a liability that the law does
+not allow us to limit.</p>
+
+<h3>12. Closing an account</h3>
+<p>You may stop using MD Lab at any time and ask us to delete your account through a
+<a href="/support#request">support request</a> or by email. We may close an account that breaks these terms.</p>
+
+<h3>13. Changes to these terms</h3>
+<p>We may update these terms as the service changes. The date at the top shows the latest version. If a change is
+important, we will tell signed-in users on the site or by email before it takes effect. Using MD Lab after a change
+means you accept the new terms.</p>
+
+<h3>14. Law and disputes</h3>
+<p>These terms are governed by the laws of Bangladesh. Please contact us first so that we can try to solve any problem
+together. If we cannot, disputes will be settled by the courts of Bangladesh.</p>
+
+<h3>15. Contact</h3>
+<p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+
 {% elif page == 'privacy' %}
 <h2>Privacy policy</h2>
-<h3>What we collect</h3><p>Your name, email, institution, the structures you upload, your simulation settings and results, and payment records (amount, method, transaction reference). Card numbers and mobile banking PINs are handled by the payment gateway and never reach MD Lab.</p>
-<h3>Visit statistics</h3><p>We count page views with a daily, anonymous visitor code derived from your browser. We do not use advertising or third-party tracking cookies. One cookie keeps you signed in.</p>
-<h3 id="security">Who can see your data</h3><p>Only you and the site administrator. We do not sell or share your data. Simulations run on computers operated by or for MD Lab.</p>
-<h3>Keeping and deleting data</h3><p>Results are kept so you can download them. You can ask us to delete your account and files at any time.</p>
-<h3>Contact</h3><p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+<div class="card policy-summary"><b>In short:</b> we collect only what is needed to run your simulations. Your
+structures and results are seen by you, by anyone you send a share link to, and by the site administrator when needed
+for support or safety.{% if keep_days != '0' %} Files are deleted automatically {{ keep_days }} days after a run
+finishes, and you can delete them sooner.{% endif %} We do not sell your data, show ads or use tracking cookies.</div>
+
+<h3>1. Who is responsible</h3>
+<p>MD Lab, run by its founder Alomgir Hossain in Rajshahi, Bangladesh, decides how your data is used. For any privacy
+question or request, write to <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>.</p>
+
+<h3>2. What we collect</h3>
+<ul>
+  <li><b>Account details:</b> your name, email address, university or institute, and a scrambled (hashed) form of your
+    password. We never see or store the password itself.</li>
+  <li><b>Your simulations:</b> the structure files you upload, the settings you choose, and the results, figures, logs
+    and reports that MD Lab makes from them.</li>
+  <li><b>Messages:</b> what you send us through the support form, the institution form or email.</li>
+  <li><b>Technical records:</b> short-lived records needed for security, such as sign-in attempts and rate limits, a
+    record of the emails the site sent you, and an anonymous daily visit count.</li>
+  <li><b>Payments:</b> none at present, because MD Lab is free. If paid time is offered in future, we will keep only the
+    amount, the method and the transaction reference. Card numbers and mobile banking PINs are handled by the payment
+    provider and never reach MD Lab.</li>
+</ul>
+<p>Please do not upload personal data, patient information or anything that identifies a person. Simulations never
+need it.</p>
+
+<h3>3. How we use it</h3>
+<p>We use your data to run your simulations and show you the results, to send the emails you need (address
+confirmation, password reset and, if you keep it on, "your run has finished"), to answer your questions, to keep the
+service safe and fair, and to count in total how much the site is used. We do not use your structures or results for
+our own research, and we do not sell or rent your data to anyone.</p>
+
+<h3>4. Visit statistics and cookies</h3>
+<p>We count page views with an anonymous code that changes every day and cannot identify you. There is no advertising
+and no third-party tracking. One cookie keeps you signed in, and your browser may keep your theme and chart settings on
+your own device.</p>
+
+<h3 id="security">5. Who can see your data</h3>
+<ul>
+  <li><b>You.</b> Every run, file and download is checked against your account before it is shown.</li>
+  <li><b>People you share with.</b> If you create a share link for a run, anyone who has the link can see that run's
+    results and download its files without signing in. You can turn the link off at any time on the run's page, and it
+    stops working at once.</li>
+  <li><b>The site administrator,</b> only when needed to run the service: to fix a failed run, answer your support
+    request, or deal with misuse or a security problem.</li>
+  <li><b>The companies that host MD Lab,</b> only to provide their service to us, under their own privacy and security
+    terms (see section 6).</li>
+</ul>
+<p>We share data with anyone else only if the law requires it, and we will tell you when we are allowed to.</p>
+
+<h3>6. Services we use</h3>
+<p>MD Lab relies on a few companies to run. They process data only on our behalf, and some of them store or process it
+outside Bangladesh:</p>
+<ul>
+  <li><b>Vercel</b> hosts the website.</li>
+  <li><b>Supabase</b> holds the database and the stored files.</li>
+  <li><b>Modal</b> provides the cloud GPU computers that run the simulations. Runs may also be processed on GPU
+    computers operated by MD Lab.</li>
+  <li><b>Resend</b> sends the site's emails.</li>
+  <li><b>Cloudflare</b> manages the mdlabbd.com domain and forwards mail sent to our contact address.</li>
+</ul>
+
+<h3 id="retention">7. How long we keep your data</h3>
+<ul>
+  {% if keep_days != '0' %}<li><b>Uploaded files and results:</b> deleted automatically {{ keep_days }} days after a
+    run finishes{% if trim_days != '0' %}. The large trajectory file and the full solvated system are removed earlier,
+    {{ trim_days }} days after the run, while the figures, tables and report stay until day {{ keep_days }}{% endif %}.
+    A share link stops working once the files are gone.</li>
+  {% else %}<li><b>Uploaded files and results:</b> kept until you delete them or ask us to.</li>{% endif %}
+  <li><b>Run records:</b> a short record of each run (its name, length, engine, status and dates, but no files) stays in
+    your account so that your history and monthly limits stay correct.</li>
+  <li><b>Account details:</b> kept while your account is open and deleted when you ask us to close it.</li>
+  <li><b>Technical records:</b> sign-in and rate-limit records are deleted after 2 days, email records after 30 days,
+    and anonymous visit counts after {{ settings.visit_retention_days }} days.</li>
+  <li><b>Support messages:</b> kept only while we need them to help you.</li>
+</ul>
+
+<h3>8. Deleting your data</h3>
+<ul>
+  <li><b>One run:</b> open the run and press <b>Delete files</b>. Its input files and results are deleted at once and
+    any share link stops working. This cannot be undone.</li>
+  <li><b>Your whole account:</b> send a <a href="/support#request">support request</a> or email us from the address on
+    your account. We will delete your account, your files and your run records within 7 days and confirm by email.</li>
+  <li>Copies held in our hosting providers' backups are replaced on their own schedule, usually within a few weeks.</li>
+</ul>
+
+<h3>9. Your rights</h3>
+<p>You can ask us what data we hold about you, ask us to correct it, ask for a copy of it, or ask us to delete it. You
+can change your name, institute and email settings yourself on the <a href="/account">account page</a>. We answer every
+request within 30 days.</p>
+
+<h3>10. Security</h3>
+<p>Passwords are stored only as salted hashes, the site runs over HTTPS, and every file is checked against its owner
+before it is shown. The <a href="/security">security page</a> lists the measures in place. No online service can be
+perfectly secure, so if we learn that your data was exposed, we will tell you promptly.</p>
+
+<h3>11. Children</h3>
+<p>MD Lab is not meant for children under 13, and we do not knowingly keep their data. If you think a child under 13
+has made an account, please tell us and we will delete it.</p>
+
+<h3>12. Changes to this policy</h3>
+<p>We will update this page when our practices change and change the date at the top. If a change is important, we will
+tell signed-in users on the site or by email.</p>
+
+<h3>13. Contact</h3>
+<p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+
 {% else %}
 <h2>Refund policy</h2>
-<h3>Automatic time refunds</h3><p>If a paid simulation fails for any reason, its full length is returned to your balance automatically. If you cancel a paid simulation, the unused part is returned.</p>
-<h3>Money refunds</h3><p>Unused paid time can be refunded to the original payment method within [14] days of purchase. Contact us (details below) with your payment reference. Refunds are processed through the payment gateway and can take [7–10] working days to reach you.</p>
-<h3>Wrong or duplicate payments</h3><p>If you were charged twice or paid the wrong amount, contact us with the transaction ID and we will correct it.</p>
-<h3>Contact</h3><p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
+<div class="card policy-summary"><b>In short:</b> MD Lab is free at present and takes no payments. If a run fails, or
+you cancel it before it starts, its time is given back to you automatically.</div>
+
+<h3>1. Simulation time is given back automatically</h3>
+<ul>
+  <li>If a run fails for any reason, it does not count against your free time.</li>
+  <li>If you cancel a run before it starts, it does not count against your free time.</li>
+  <li>If paid time is used in future, the full length of a failed run is returned to your balance, and so is the unused
+    part of a run you cancel.</li>
+</ul>
+
+<h3>2. Payments</h3>
+<p>MD Lab does not take any payments at the moment, so there is nothing to refund. If paid simulation time is offered
+in future, the money-refund terms (how long you have to ask, and how long a refund takes) will be published on this
+page and shown before you pay. They will apply to payments made after they are published.</p>
+
+<h3>3. Wrong or duplicate payments</h3>
+<p>If you ever send money to MD Lab by mistake, or are charged twice, contact us with the transaction ID and we will
+return it.</p>
+
+<h3>4. Contact</h3>
+<p class="contact-inline">Email <a href="mailto:{{ contact.email }}">{{ contact.email }}</a> · Phone and WhatsApp <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener">{{ contact.phone_display }}</a></p>
 {% endif %}
 </div>
 {% endblock %}

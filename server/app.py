@@ -155,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "7.6"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "7.7"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -212,7 +212,7 @@ MIGRATIONS = [("users", "credit_ns", "REAL DEFAULT 0"), ("jobs", "engine", "TEXT
               ("jobs", "results_deleted", "INTEGER DEFAULT 0"), ("jobs", "project_id", "INTEGER"),
               ("users", "email_verified", "INTEGER DEFAULT 0"), ("users", "notify_email", "INTEGER DEFAULT 1"),
               ("jobs", "share_token", "TEXT"), ("jobs", "trimmed", "INTEGER DEFAULT 0"),
-              ("jobs", "result_mb", "REAL DEFAULT 0")]
+              ("jobs", "result_mb", "REAL DEFAULT 0"), ("jobs", "deleted_by_owner", "INTEGER DEFAULT 0")]
 
 
 def now():
@@ -540,7 +540,8 @@ def cleanup_old_results(force=False):
         for jid in old:
             fdelete(f"jobs/{jid}")
             with db() as c:
-                c.execute("UPDATE jobs SET results_deleted=1, trimmed=1, result_mb=0 WHERE id=?", (jid,))
+                c.execute("UPDATE jobs SET results_deleted=1, trimmed=1, result_mb=0, share_token=NULL WHERE id=?",
+                          (jid,))
         removed += len(old)
     tdays = _setting_num(st, "trajectory_retention_days")
     if tdays > 0:
@@ -969,7 +970,10 @@ templates.env.globals["public_pages"] = PUBLIC_PAGES
 SITE_NAME = "MD Lab"
 SITE_ALT_NAMES = ["MD Lab BD", "MDLabBD", "mdlabbd", "Molecular Dynamics Laboratory",
                   "MD Lab: Molecular Dynamics Laboratory"]
-FOUNDER_LINKS = ["https://alomgir-h.netlify.app/", "https://github.com/Alomgir06"]
+FOUNDER_LINKS = ["https://alomgir-h.netlify.app/", "https://github.com/Alomgir06",
+                 "https://scholar.google.com/citations?user=6CEwi4cAAAAJ",
+                 "https://www.researchgate.net/profile/Alomgir-Hossain-5",
+                 "https://www.linkedin.com/in/alomgir-hossain-34839617a/"]
 SITE_SUMMARY = ("MD Lab (MD Lab BD, Molecular Dynamics Laboratory) is a free online molecular dynamics "
                 "simulation platform for students and researchers. Upload a protein or a protein-ligand "
                 "complex, run it on a GPU with OpenMM or GROMACS, and get the trajectory, 20+ analyses, "
@@ -1004,12 +1008,16 @@ CITATION["bibtex"] = (
     f"  url       = {{{CITATION['doi_url']}}}\n"
     "}")
 templates.env.globals["citation"] = CITATION
+templates.env.globals["policy_updated"] = "22 December 2026"  # change when the Terms, Privacy or Refund text changes
 
 
 def site_jsonld() -> str:
     """schema.org data for the home page: who MD Lab is, under every name people use for it."""
     founder = {"@type": "Person", "@id": f"{PUBLIC_URL}/#founder", "name": "Alomgir Hossain",
                "url": FOUNDER_LINKS[0], "sameAs": FOUNDER_LINKS + [CITATION["orcid"]],
+               "image": f"{PUBLIC_URL}/static/founder-alomgir.webp",
+               "jobTitle": "Founder, MD Lab",
+               "alumniOf": {"@type": "CollegeOrUniversity", "name": "University of Rajshahi"},
                "affiliation": {"@type": "Organization", "name": "University of Rajshahi"}}
     graph = [
         {"@type": "Organization", "@id": f"{PUBLIC_URL}/#organization", "name": SITE_NAME,
@@ -1811,6 +1819,25 @@ def cancel_job(request: Request, jid: str, csrf: str = Form("")):
     return RedirectResponse(back, status_code=303)
 
 
+@app.post("/jobs/{jid}/delete-files")
+def job_delete_files(request: Request, jid: str, csrf: str = Form("")):
+    """Delete a finished run's input files and results now, before the automatic clean-up.
+
+    The short run record stays (name, length, dates) so history and monthly limits stay right,
+    and any share link stops working."""
+    u, j = get_job(request, jid)
+    check_csrf(request, csrf)
+    if j["status"] not in ("done", "failed", "cancelled"):
+        return RedirectResponse(f"/jobs/{jid}?err=" + urllib.parse.quote(
+            "A run can be deleted once it has finished or been cancelled."), status_code=303)
+    fdelete(f"jobs/{jid}")
+    with db(write=True) as c:
+        c.execute("UPDATE jobs SET results_deleted=1, trimmed=1, result_mb=0, share_token=NULL, deleted_by_owner=? "
+                  "WHERE id=?", (1 if j["user_id"] == u["id"] else 0, jid))
+    back = "/admin" if u["is_admin"] and j["user_id"] != u["id"] else f"/jobs/{jid}"
+    return RedirectResponse(back, status_code=303)
+
+
 SAFE_NAME = re.compile(r"^[\w.\-]+$")
 
 
@@ -2098,6 +2125,9 @@ def job_share(request: Request, jid: str, csrf: str = Form("")):
     with db(write=True) as c:
         if j["share_token"]:
             c.execute("UPDATE jobs SET share_token=NULL WHERE id=?", (jid,))
+        elif j["results_deleted"]:
+            return RedirectResponse(f"/jobs/{jid}?err=" + urllib.parse.quote(
+                "The files of this run were deleted, so it cannot be shared."), status_code=303)
         else:
             c.execute("UPDATE jobs SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), jid))
     return RedirectResponse(f"/jobs/{jid}#share", status_code=303)
@@ -2171,7 +2201,7 @@ def shared_job(token: str):
         raise HTTPException(404)
     with db() as c:
         j = c.execute("SELECT * FROM jobs WHERE share_token=?", (token,)).fetchone()
-    if not j:
+    if not j or j["results_deleted"]:  # a share link ends when the run's files are deleted
         raise HTTPException(404)
     return j
 
@@ -2704,6 +2734,43 @@ def admin_ban(request: Request, uid: int, csrf: str = Form(""), banned: str = Fo
         with db() as c:
             c.execute("UPDATE users SET is_banned=? WHERE id=?", (1 if banned == "1" else 0, uid))
     return RedirectResponse("/admin#users", status_code=303)
+
+
+@app.post("/admin/users/{uid}/delete")
+def admin_delete_user(request: Request, uid: int, csrf: str = Form(""), confirm_email: str = Form("")):
+    """Delete an account on the user's request (privacy policy, section 8): every run's files, the run
+    records, projects, tokens and support messages, then the account itself. The admin types the
+    account's email to confirm. Accounts with paid payments are kept, because those records are needed."""
+    me = require_admin(request)
+    check_csrf(request, csrf)
+    with db() as c:
+        u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        paid = c.execute("SELECT COUNT(*) n FROM payments WHERE user_id=? AND status='paid'", (uid,)).fetchone()["n"] if u else 0
+        active = c.execute("SELECT COUNT(*) n FROM jobs WHERE user_id=? AND status IN ('queued','running')",
+                           (uid,)).fetchone()["n"] if u else 0
+    if not u or u["is_admin"] or uid == me["id"]:
+        return RedirectResponse("/admin#users", status_code=303)
+    if confirm_email.strip().lower() != (u["email"] or "").lower():
+        return RedirectResponse("/admin?err=" + urllib.parse.quote("The email did not match, so nothing was deleted.")
+                                + "#users", status_code=303)
+    if paid or active:
+        why = "it has paid payment records" if paid else "it has a run waiting or running; cancel it first"
+        return RedirectResponse("/admin?err=" + urllib.parse.quote(f"Account not deleted: {why}.") + "#users",
+                                status_code=303)
+    with db() as c:
+        jids = [r["id"] for r in c.execute("SELECT id FROM jobs WHERE user_id=?", (uid,))]
+    for jid in jids:
+        fdelete(f"jobs/{jid}")
+    with db(write=True) as c:
+        c.execute("DELETE FROM jobs WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM projects WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM tokens WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM payments WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM inquiries WHERE user_id=? OR lower(email)=?", (uid, (u["email"] or "").lower()))
+        c.execute("UPDATE visits SET user_id=NULL WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM users WHERE id=?", (uid,))
+    return RedirectResponse("/admin?msg=" + urllib.parse.quote(f"Account {u['email']} and its {len(jids)} run(s) were deleted.")
+                            + "#users", status_code=303)
 
 
 # ----------------------------------------------------------------------------
@@ -3529,7 +3596,8 @@ def institutions_send(request: Request, csrf: str = Form(""), institution: str =
 
 
 SUPPORT_TOPICS = [("simulation", "A simulation or its results"), ("account", "My account or login"),
-                  ("billing", "Billing and payments"), ("other", "Something else")]
+                  ("billing", "Billing and payments"), ("privacy", "Privacy or deleting my account"),
+                  ("other", "Something else")]
 
 
 @app.get("/support", response_class=HTMLResponse)

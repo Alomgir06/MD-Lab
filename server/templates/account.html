@@ -41,6 +41,6 @@
 {% endif %}
 <section class="card dash-card" style="margin-top:18px">
   <div class="dc-head"><h2>Your data</h2></div>
-  <p class="muted" style="margin:0">Member since {{ (user.created_at or '')[:10] }}. {% if settings.result_retention_days|string == '0' %}Result files are kept until you ask us to delete them.{% else %}Result files are kept for {{ settings.result_retention_days }} days after a run finishes, so download what you need.{% endif %} To delete your account and files, <a href="/support#request">send a support request</a>.</p>
+  <p class="muted" style="margin:0">Member since {{ (user.created_at or '')[:10] }}. {% if settings.result_retention_days|string == '0' %}Result files are kept until you ask us to delete them.{% else %}Input files and results are deleted automatically {{ settings.result_retention_days }} days after a run finishes, so download what you need.{% endif %} To delete your account and all its files, <a href="/support#request">send a support request</a>; we do it within 7 days. See the <a href="/privacy">privacy policy</a>.</p>
 </section>
 {% endblock %}

@@ -15,7 +15,7 @@
  <td class="small">{{ 'Protein-ligand' if j.system_type=='protein_ligand' else 'Protein' }} · {{ 'GROMACS' if j.engine=='gromacs' else 'OpenMM' }}</td>
  <td>{{ j.prod_ns }} ns</td>
  <td class="small muted">{{ (j.finished_at or '')[:16].replace('T',' ') }}</td>
- <td>{% if j.results_deleted %}<span class="small muted">Files removed after 30 days</span>{% else %}<a class="small" href="/jobs/{{ j.id }}">Open</a> · <a class="small" href="/jobs/{{ j.id }}/download">Download</a>{% endif %}</td></tr>{% endfor %}
+ <td>{% if j.results_deleted %}<span class="small muted">Files deleted</span>{% else %}<a class="small" href="/jobs/{{ j.id }}">Open</a> · <a class="small" href="/jobs/{{ j.id }}/download">Download</a>{% endif %}</td></tr>{% endfor %}
 </table></div>
 <input type="hidden" name="jobs" id="cmpj">
 <div class="cmp-bar"><button class="btn primary" id="cmpb" disabled>Compare selected</button><span class="muted small" id="cmpn">Select at least two runs.</span></div>
