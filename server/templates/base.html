@@ -101,7 +101,7 @@
       <a href="/support"><span class="ci">{{ icon('help', 15) }}</span>Help and support</a></div>
   </div>
   <div class="legal"><span>© Alomgir Hossain 2026. All rights reserved.</span>
-    <span>Simulations run with OpenMM or GROMACS; structures prepared with PDBFixer, RDKit, OpenFF and ACPYPE; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work.</span></div>
+    <span>Simulations run with OpenMM or GROMACS; structures prepared with PDBFixer, RDKit, OpenFF and ACPYPE; analysis with MDTraj, DSSP, NumPy, SciPy and Matplotlib. Please cite these tools in your work. To cite MD Lab: <a href="{{ citation.doi_url }}" target="_blank" rel="noopener">DOI {{ citation.doi }}</a>.</span></div>
 </div></footer>
 <div class="lightbox" id="lb" onclick="this.classList.remove('open')"><img alt=""><div class="cap"></div></div>
 <script>
@@ -140,6 +140,11 @@ document.querySelectorAll('[data-count]').forEach(el=>{const end=parseFloat(el.d
 document.querySelectorAll('[data-zoom]').forEach(f=>f.addEventListener('click',e=>{if(e.target.closest('a'))return;
  const lb=document.getElementById('lb');lb.querySelector('img').src=f.dataset.zoom;lb.querySelector('.cap').textContent=f.dataset.title||'';lb.classList.add('open');}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('lb').classList.remove('open');});
+</script>
+<script>
+// copy buttons: <button data-copy="id-of-element">
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{const el=document.getElementById(b.dataset.copy);if(!el)return;
+ const t=b.textContent;navigator.clipboard.writeText(el.innerText.trim()).then(()=>{b.textContent='Copied ✓';setTimeout(()=>b.textContent=t,1500);}).catch(()=>{});}));
 </script>
 <script src="/static/motion.js?v={{ asset_v }}" defer></script>
 {% block scripts %}{% endblock %}

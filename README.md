@@ -6,6 +6,10 @@
 <p align="center"><em>From Molecular Simulation to Scientific Discovery</em></p>
 
 <p align="center">
+  <a href="https://doi.org/10.5281/zenodo.25522440"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25522440.svg" alt="DOI"></a>
+</p>
+
+<p align="center">
   <a href="https://www.mdlabbd.com">Live site</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="docs/deployment.md">Deployment</a> ·
@@ -175,6 +179,30 @@ python tests/test_tiers_payments.py --sslcommerz-only            # gateway valid
 python tests/test_storage.py http://127.0.0.1:8770 p.pdb         # 37 checks: uploads, results, export formats
 python tests/test_formats.py p.pdb                               # 15 checks: every accepted upload format
 ```
+
+## How to cite
+
+If MD Lab ran the simulations behind your results, please cite it with its Zenodo DOI
+(GitHub's "Cite this repository" button reads the same details from [`CITATION.cff`](CITATION.cff)):
+
+> Hossain, A. (2026). *MD Lab BD: a free web server for GPU molecular dynamics of proteins and protein-ligand
+> complexes* (Version v1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25522440
+
+```bibtex
+@software{hossain_2026_mdlab,
+  author    = {Hossain, Alomgir},
+  title     = {{MD Lab BD}: a free web server for {GPU} molecular dynamics of proteins and
+               protein-ligand complexes},
+  year      = {2026},
+  version   = {v1.0.0},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25522440},
+  url       = {https://doi.org/10.5281/zenodo.25522440}
+}
+```
+
+Please also cite the engine (OpenMM or GROMACS) and the analysis tools (MDTraj, DSSP); the full list is on
+the site's [How to cite](https://www.mdlabbd.com/help#cite) section.
 
 ## Contact
 

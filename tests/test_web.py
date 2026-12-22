@@ -301,6 +301,18 @@ check("llms.txt names MD Lab BD and the founder", "MD Lab BD" in lt.text and "Al
 check("llms.txt gives the contact", "contact@mdlabbd.com" in lt.text)
 lf = c.get("/llms-full.txt")
 check("llms-full.txt has the how-to", lf.status_code == 200 and "How to run a simulation" in lf.text)
+# citation: the Zenodo DOI shows wherever MD Lab says how to cite it
+DOI = "10.5281/zenodo.25522440"
+check("guide shows the DOI and APA citation", DOI in helpp and "[Computer software]. Zenodo." in helpp)
+check("guide shows BibTeX with the DOI", "@software{hossain_2026_mdlab" in helpp and "doi       = {" + DOI + "}" in helpp)
+check("guide has copy buttons", 'data-copy="cite-apa"' in helpp and 'data-copy="cite-bib"' in helpp)
+check("Bengali guide shows the DOI", DOI in c.get("/help/bn").text)
+check("publications page shows the citation", DOI in c.get("/publications").text)
+check("llms.txt gives the DOI", DOI in lt.text)
+if m:
+    app_ld = [g for g in ld["@graph"] if g.get("@type") == "WebApplication"][0]
+    check("structured data carries the DOI", app_ld.get("identifier", {}).get("value") == DOI)
+check("DOI badge is served", c.get("/static/zenodo-doi.svg").status_code == 200)
 ik = c.get(f"/{A.INDEXNOW_KEY}.txt")
 check("IndexNow key file is served", ik.status_code == 200 and ik.text == A.INDEXNOW_KEY)
 

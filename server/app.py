@@ -155,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "7.3"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "7.4"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -976,11 +976,40 @@ SITE_SUMMARY = ("MD Lab (MD Lab BD, Molecular Dynamics Laboratory) is a free onl
                 "MM-GBSA binding energy and a PDF report, with nothing to install.")
 templates.env.globals["site_summary"] = SITE_SUMMARY
 
+# How to cite MD Lab. The software record is archived on Zenodo with a DOI, so papers can cite
+# a fixed, findable version. Keep this in step with CITATION.cff at the repository root.
+CITATION = {
+    "doi": "10.5281/zenodo.25522440",
+    "doi_url": "https://doi.org/10.5281/zenodo.25522440",
+    "zenodo_url": "https://zenodo.org/records/25522440",
+    "version": "v1.0.0",
+    "year": "2026",
+    "date_released": "2026-12-22",
+    "title": "MD Lab BD: a free web server for GPU molecular dynamics of proteins and "
+             "protein-ligand complexes",
+    "author": "Hossain, Alomgir",
+    "orcid": "https://orcid.org/0000-0002-7966-7240",
+}
+CITATION["apa"] = (f"Hossain, A. ({CITATION['year']}). {CITATION['title']} (Version {CITATION['version']}) "
+                   f"[Computer software]. Zenodo. {CITATION['doi_url']}")
+CITATION["bibtex"] = (
+    "@software{hossain_2026_mdlab,\n"
+    "  author    = {Hossain, Alomgir},\n"
+    "  title     = {{MD Lab BD}: a free web server for {GPU} molecular dynamics of proteins and\n"
+    "               protein-ligand complexes},\n"
+    f"  year      = {{{CITATION['year']}}},\n"
+    f"  version   = {{{CITATION['version']}}},\n"
+    "  publisher = {Zenodo},\n"
+    f"  doi       = {{{CITATION['doi']}}},\n"
+    f"  url       = {{{CITATION['doi_url']}}}\n"
+    "}")
+templates.env.globals["citation"] = CITATION
+
 
 def site_jsonld() -> str:
     """schema.org data for the home page: who MD Lab is, under every name people use for it."""
     founder = {"@type": "Person", "@id": f"{PUBLIC_URL}/#founder", "name": "Alomgir Hossain",
-               "url": FOUNDER_LINKS[0], "sameAs": FOUNDER_LINKS,
+               "url": FOUNDER_LINKS[0], "sameAs": FOUNDER_LINKS + [CITATION["orcid"]],
                "affiliation": {"@type": "Organization", "name": "University of Rajshahi"}}
     graph = [
         {"@type": "Organization", "@id": f"{PUBLIC_URL}/#organization", "name": SITE_NAME,
@@ -1009,6 +1038,11 @@ def site_jsonld() -> str:
                          "PDF report and publication-quality figures",
                          "Guides in English and Bengali, with a video tutorial"],
          "isAccessibleForFree": True, "creator": {"@id": f"{PUBLIC_URL}/#founder"},
+         "softwareVersion": CITATION["version"],
+         "identifier": {"@type": "PropertyValue", "propertyID": "DOI", "value": CITATION["doi"],
+                        "url": CITATION["doi_url"]},
+         "sameAs": [CITATION["doi_url"], CITATION["zenodo_url"]],
+         "citation": CITATION["apa"],
          "publisher": {"@id": f"{PUBLIC_URL}/#organization"},
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "BDT",
                     "description": "Free simulation time every month for every account"}},
@@ -1137,8 +1171,8 @@ def llms_text(full: bool = False) -> str:
         "",
         "## How to cite",
         "",
-        "Hossain, A. MD Lab: molecular dynamics simulations on GPU for students. Computational Biosciences "
-        f"and Chemistry Research Organization, 2026. {u}",
+        CITATION["apa"],
+        f"DOI: {CITATION['doi']} (Zenodo record: {CITATION['zenodo_url']})",
         "Please also cite the engine (OpenMM or GROMACS) and the analysis tools (MDTraj, DSSP).",
     ]
     if full:

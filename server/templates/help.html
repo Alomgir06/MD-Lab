@@ -402,18 +402,14 @@ gmx energy -f md.edr -o energy.xvg</code></pre>
   <h2>How to cite</h2>
   <p>If MD Lab ran the simulations behind a figure or a table, please name it in your methods, then cite the engine
     and the analysis tools below. MD Lab itself is free to use, and a citation is what keeps it running.</p>
-  <p class="small muted">Copy this and adjust the access date:</p>
-  <pre class="cite-block">Hossain, A. MD Lab: molecular dynamics simulations on GPU for students.
-Computational Biosciences and Chemistry Research Organization, 2026.
-https://www.mdlabbd.com (accessed DD Month YYYY).</pre>
-  {% raw %}<pre class="cite-block">@misc{mdlab,
-  author = {Hossain, Alomgir},
-  title  = {{MD Lab}: molecular dynamics simulations on {GPU} for students},
-  year   = {2026},
-  url    = {https://www.mdlabbd.com}
-}</pre>{% endraw %}
+  <p>MD Lab is archived on Zenodo with a DOI:
+    <a href="{{ citation.doi_url }}" target="_blank" rel="noopener"><img class="doi-badge" src="/static/zenodo-doi.svg?v={{ asset_v }}" alt="DOI {{ citation.doi }}" width="186" height="20"></a></p>
+  <div class="cite-head"><b>APA</b><button type="button" class="btn ghost small" data-copy="cite-apa">Copy</button></div>
+  <pre class="cite-block" id="cite-apa">{{ citation.apa }}</pre>
+  <div class="cite-head"><b>BibTeX</b><button type="button" class="btn ghost small" data-copy="cite-bib">Copy</button></div>
+  <pre class="cite-block" id="cite-bib">{{ citation.bibtex }}</pre>
   <p>One sentence is enough in the methods, for example: "Simulations were set up and run on MD Lab
-    (https://www.mdlabbd.com) with OpenMM 8 on an NVIDIA GPU." Your job page and the input bundle hold the exact
+    (https://www.mdlabbd.com; Hossain, 2026) with OpenMM 8 on an NVIDIA GPU." Your job page and the input bundle hold the exact
     settings, so the rest of the methods can be copied from there.</p>
   <p>Describe the protocol from section 3 or 4 in your methods (adjust the numbers to your settings) and cite the tools:</p>
   <ul class="refs">

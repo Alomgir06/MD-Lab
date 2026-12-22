@@ -29,8 +29,10 @@
 
   <div class="grid2 pub-two">
     <div class="card"><h3>{{ icon('quote', 18) }} How to cite</h3>
-      <p class="muted">Describe the protocol in your methods and cite the tools: OpenMM, MDTraj and DSSP.</p>
-      <a href="/help#cite">Full references →</a></div>
+      <p class="muted">Cite MD Lab with its DOI, then cite the tools: OpenMM or GROMACS, MDTraj and DSSP.</p>
+      <div class="cite-head"><b>APA</b><button type="button" class="btn ghost small" data-copy="cite-apa-pub">Copy</button></div>
+      <pre class="cite-block" id="cite-apa-pub">{{ citation.apa }}</pre>
+      <a href="/help#cite">BibTeX and full references →</a></div>
     <div class="card"><h3>{{ icon('mail', 18) }} Published with MD Lab?</h3>
       <p class="muted">Send us the DOI. We will check it and add it here.</p>
       <a href="/support#request">Tell us about your paper →</a></div>

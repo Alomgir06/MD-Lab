@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use MD Lab in your research, please cite it as below."
+type: software
+title: "MD Lab BD: a free web server for GPU molecular dynamics of proteins and protein-ligand complexes"
+authors:
+  - family-names: Hossain
+    given-names: Alomgir
+    orcid: "https://orcid.org/0000-0002-7966-7240"
+    affiliation: University of Rajshahi
+version: v1.0.0
+date-released: "2026-12-22"
+doi: 10.5281/zenodo.25522440
+url: "https://www.mdlabbd.com"
+repository-code: "https://github.com/Alomgir06/MD-Lab"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25522440
+    description: "Zenodo archive of MD Lab v1.0.0"
+  - type: url
+    value: "https://zenodo.org/records/25522440"
+    description: "Zenodo record"
+keywords:
+  - molecular dynamics
+  - web server
+  - OpenMM
+  - GROMACS
+  - protein-ligand complex
+  - MM-GBSA
+abstract: >-
+  MD Lab is a free, browser-based molecular dynamics web server for students and
+  researchers. It runs proteins and protein-ligand complexes on a GPU with OpenMM
+  or GROMACS and returns the trajectory, 20+ automatic analyses, MM-GBSA binding
+  energy and a PDF report.
