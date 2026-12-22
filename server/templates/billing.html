@@ -10,7 +10,7 @@
     <div class="card kpi"><div class="v">{{ quota.used_ns|round(1) }} ns</div><div class="l">simulated this month</div></div>
   </div>
 
-  <div class="grid2">
+  <div class="{{ 'grid2' if pay_cfg.sslcommerz or pay_cfg.demo or not pay_cfg.mobile or not pay_cfg.open else 'bill-stack' }}">
     {% if not pay_cfg.open %}
     <div class="card">
       <h3 style="margin-top:0">Paid packs are coming soon</h3>
@@ -37,30 +37,38 @@
         <p class="small muted">{% if pay_cfg.demo %}<b>Test mode:</b> payments are simulated and no money moves.{% elif pay_cfg.sandbox %}<b>Sandbox mode:</b> the gateway's test environment is in use.{% else %}You will be sent to the secure SSLCommerz page to pay with a card, bKash or another method the gateway offers.{% endif %}</p>
       </form>
       {% else %}
-      <div class="note">Online payment is being set up. {% if pay_cfg.mobile %}You can pay by mobile banking below.{% else %}Please check back soon.{% endif %}</div>
+      {% if pay_cfg.mobile %}
+      <ul class="small mpay-why">
+        <li>Pay by {{ pay_cfg.names }} <i>Send Money</i>, using the steps on this page.</li>
+        <li>Your time is added after we check the transaction, usually within a few hours. We email you when it is done.</li>
+        <li>A paid run takes its length from your balance. If it fails, all of it comes back; if you cancel it, the unused part comes back.</li>
+        <li>Card payment will be added later.</li>
+      </ul>
+      {% else %}<div class="note">Payment is being set up. Please check back soon.</div>{% endif %}
       {% endif %}
     </div>
     {% endif %}
     {% if pay_cfg.open and pay_cfg.mobile %}
-    {% set nums = pay_cfg.mobile|map(attribute='number')|unique|list %}
-    <div class="card">
-      <h3 style="margin-top:0">Pay by {{ pay_cfg.mobile|map(attribute='name')|join(', ') }} (Send Money)</h3>
-      <ol class="small" style="padding-left:18px">
-        <li>Send <b>{{ quota.pack_price_bdt|round(0)|int }} BDT per pack</b>{% if quota.first_discount_bdt > 0 %} ({{ quota.first_discount_bdt|round(0)|int }} BDT less in total for your first purchase){% endif %} with <i>Send Money</i> to
-          {% if nums|length == 1 %}<b>{{ nums[0] }}</b> ({{ pay_cfg.mobile|map(attribute='name')|join(', ') }}: same number){% else %}{% for m in pay_cfg.mobile %}{{ m.name }} <b>{{ m.number }}</b>{% if not loop.last %} or {% endif %}{% endfor %}{% endif %}.</li>
-        <li>Enter the number you paid from and the transaction ID (TrxID) from your SMS.</li>
-        <li>Your balance is updated after we check the transaction.</li>
-      </ol>
-      <form class="stack" method="post" action="/billing/manual">
+    <div class="card" id="pay">
+      <h3 style="margin-top:0">Pay by {{ pay_cfg.names }}</h3>
+      {% set first_price = quota.pack_price_bdt - quota.first_discount_bdt %}{% set pack_price = quota.pack_price_bdt %}
+      {% set on_billing = true %}
+      <div class="mpay-split"><div>{% include "_mobile_pay.html" %}</div>
+      <form class="stack mpay-form" method="post" action="/billing/manual" id="mpay-form">
         <input type="hidden" name="csrf" value="{{ csrf }}">
+        <h4 class="mpay-form-h">After you have sent the money</h4>
+        <label>Method you used</label>
+        <div class="mpay-radios">{% for m in pay_cfg.mobile %}<label class="mpay-radio mpay-{{ m.key }}"><input type="radio" name="method" value="{{ m.key }}"{% if loop.first %} checked{% endif %} required> {{ m.name }}</label>{% endfor %}</div>
         <div class="row2">
-          <div><label>Method</label><select name="method">{% for m in pay_cfg.mobile %}<option value="{{ m.key }}">{{ m.name }}</option>{% endfor %}</select></div>
-          <div><label>Packs</label><select name="packs">{% for n in range(1,6) %}<option value="{{ n }}">{{ n }} ({{ (n*quota.pack_price_bdt - quota.first_discount_bdt)|round(0)|int }} BDT)</option>{% endfor %}</select></div>
+          <div><label for="mpay-packs">Packs</label><select name="packs" id="mpay-packs">{% for n in range(1,6) %}<option value="{{ n }}" data-due="{{ (n*quota.pack_price_bdt - quota.first_discount_bdt)|round(0)|int }}">{{ n }} × {{ quota.pack_ns|round(0)|int }} ns</option>{% endfor %}</select></div>
+          <div><label for="mpay-amount">Amount you sent (BDT)</label><input type="number" name="amount" id="mpay-amount" min="1" step="1" inputmode="numeric" value="{{ (quota.pack_price_bdt - quota.first_discount_bdt)|round(0)|int }}" required></div>
         </div>
-        <label>Paid from (mobile number)</label><input type="tel" name="sender" placeholder="01XXXXXXXXX" required>
-        <label>Transaction ID</label><input type="text" name="trx_id" placeholder="e.g. 9K7A2B3C4D" required>
-        <p></p><button class="btn block">Submit transaction</button>
-      </form>
+        <p class="mpay-due">Amount to send: <b id="mpay-due">{{ bdt(quota.pack_price_bdt - quota.first_discount_bdt) }} BDT</b>{% if quota.first_discount_bdt > 0 %} <span class="small muted">(includes {{ bdt(quota.first_discount_bdt) }} BDT off your first pack)</span>{% endif %}</p>
+        <label for="mpay-sender">The number you paid from</label><input type="tel" name="sender" id="mpay-sender" placeholder="01XXXXXXXXX" inputmode="numeric" autocomplete="tel" required>
+        <label for="mpay-trx">Transaction ID (TrxID)</label><input type="text" name="trx_id" id="mpay-trx" placeholder="e.g. 9K7A2B3C4D" autocapitalize="characters" spellcheck="false" required>
+        <p></p><button class="btn primary block">Submit payment for checking</button>
+        <p class="small muted">Each transaction ID can be submitted once. You can see its status in the payment history below.</p>
+      </form></div>
     </div>
     {% else %}
     <div class="card"><h3 style="margin-top:0">How paid time works</h3>
@@ -77,8 +85,8 @@
   <div class="card table-card"><table>
     <tr><th>Date (UTC)</th><th>Method</th><th>Amount</th><th>Time</th><th>Status</th><th>Reference</th></tr>
     {% for p in payments %}<tr><td class="small">{{ p.created_at[:16].replace('T',' ') }}</td>
-      <td>{{ {'sslcommerz':'Card / mobile banking','bkash_manual':'bKash','nagad_manual':'Nagad','rocket_manual':'Rocket','demo':'Test payment','admin_grant':'Added by MD Lab'}.get(p.method, p.method) }}</td>
-      <td>{{ p.amount_bdt|round(0)|int }} BDT{% if p.discount_bdt %} <span class="small muted">({{ p.discount_bdt|round(0)|int }} off)</span>{% endif %}</td><td>{{ p.ns|round(1) }} ns</td><td><span class="badge b-{{ p.status }}">{{ p.status }}</span></td>
+      <td>{{ method_names.get(p.method, p.method) }}</td>
+      <td>{{ p.amount_bdt|round(0)|int }} BDT{% if p.discount_bdt %} <span class="small muted">({{ p.discount_bdt|round(0)|int }} off)</span>{% endif %}</td><td>{{ p.ns|round(1) }} ns</td><td><span class="badge b-{{ p.status }}">{{ {'pending':'checking','paid':'confirmed'}.get(p.status, p.status) }}</span>{% if p.status=='rejected' and p.note and p.note != 'rejected by admin' %}<div class="small muted">{{ p.note }}</div>{% endif %}</td>
       <td class="small muted">{{ p.trx_id or p.tran_id }}</td></tr>
     {% else %}<tr><td colspan="6" class="muted">No payments yet.</td></tr>{% endfor %}
   </table></div>
@@ -94,5 +102,10 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script>
+document.querySelectorAll('.mpay-copy').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600);});}));
+(function(){const p=document.getElementById('mpay-packs');if(!p)return;const a=document.getElementById('mpay-amount'),d=document.getElementById('mpay-due');
+p.addEventListener('change',()=>{const v=p.selectedOptions[0].dataset.due;d.textContent=(+v).toLocaleString('en-US')+' BDT';a.value=v;});})();
+</script>
 <script>function tot(){const n=+document.getElementById('packs').value;document.getElementById('total').textContent=Math.round(n*{{ quota.pack_price_bdt }}-{{ quota.first_discount_bdt }}).toLocaleString()+' BDT';}</script>
 {% endblock %}

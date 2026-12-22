@@ -178,6 +178,17 @@ The public page at `/changelog` (linked from the footer and the Status page) is 
 3. List only major updates. Small fixes, menu, layout and wording changes stay out.
 4. Run `python tests/test_web.py` (it checks the order and the fields), rebuild the code bundle and deploy as usual.
 
+## Paying by bKash, Nagad or Rocket (manual check)
+
+Until a payment gateway is set up, users buy packs with *Send Money* to the number in
+`MDLAB_BKASH_NUMBER` / `MDLAB_NAGAD_NUMBER` / `MDLAB_ROCKET_NUMBER` (shown on /pricing and /billing; one
+number may serve all three). On /billing they enter the method, packs, the amount they sent, the number they
+paid from and the transaction ID. The payment is saved as pending, and the site emails the contact address
+and `MDLAB_ADMIN_EMAIL`. In admin → Payments the owner compares it with the app, then presses Approve (adds the
+pack's ns once and emails the buyer) or Reject (emails the buyer the reason). A transaction ID can be used
+once, whatever the method; one account can have at most 3 payments waiting. Nothing is added without the
+owner's approval. Buying is shown only when `MDLAB_PAID_PACKS` is not `0`.
+
 ## Tests
 
 CI (`.github/workflows/ci.yml`) runs the first two on every push, on Python 3.11 and 3.12. They need no GPU,
@@ -185,6 +196,7 @@ no OpenMM and no MDTraj, so a run takes about a minute.
 
 ```bash
 python tests/test_web.py                                       # 60+ checks: pages, auth, sharing, admin
+python tests/test_payments_manual.py                           # bKash/Nagad/Rocket: form, TrxID reuse, admin check, emails
 python tests/test_analysis.py                                  # 25 checks: convergence, fingerprint, energies
 tests/run_local_test.sh path/to/small_protein.pdb              # full smoke test, one machine
 python tests/test_tiers_payments.py http://127.0.0.1:8770 p.pdb  # 42 checks (start server in demo-payment mode)

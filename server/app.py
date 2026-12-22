@@ -24,6 +24,7 @@ import urllib.request
 import uuid
 import zipfile
 from contextlib import contextmanager
+from html import escape as html_escape
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response,
@@ -155,7 +156,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "8.1"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "8.2"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -212,7 +213,8 @@ MIGRATIONS = [("users", "credit_ns", "REAL DEFAULT 0"), ("jobs", "engine", "TEXT
               ("jobs", "results_deleted", "INTEGER DEFAULT 0"), ("jobs", "project_id", "INTEGER"),
               ("users", "email_verified", "INTEGER DEFAULT 0"), ("users", "notify_email", "INTEGER DEFAULT 1"),
               ("jobs", "share_token", "TEXT"), ("jobs", "trimmed", "INTEGER DEFAULT 0"),
-              ("jobs", "result_mb", "REAL DEFAULT 0"), ("jobs", "deleted_by_owner", "INTEGER DEFAULT 0")]
+              ("jobs", "result_mb", "REAL DEFAULT 0"), ("jobs", "deleted_by_owner", "INTEGER DEFAULT 0"),
+              ("payments", "sent_bdt", "REAL"), ("payments", "decided_at", "TEXT")]
 
 
 def now():
@@ -1777,7 +1779,10 @@ def llms_text(full: bool = False) -> str:
         "## Price",
         "",
         f"- Free: every account gets {g('free_monthly_ns', '25')} ns of simulation every month, with free runs of up to {g('free_job_max_ns', '25')} ns.",
-        f"- More time: {g('pack_price_bdt', '1000')} BDT per {g('pack_ns', '100')} ns pack, paid by card or mobile banking in Bangladesh.",
+        (f"- More time: {g('pack_price_bdt', '1000')} BDT per {g('pack_ns', '100')} ns pack, paid by "
+         + ("card or mobile banking" if payment_config()["sslcommerz"] else "bKash, Nagad or Rocket (Send Money)")
+         + " in Bangladesh." if PAID_OPEN else
+         f"- More time: paid packs of {g('pack_ns', '100')} ns are coming soon."),
         "- Built for students and researchers, especially in Bangladesh and other places where GPU time is hard to get.",
         "",
         "## Main pages",
@@ -3424,9 +3429,98 @@ def payment_config():
     return {"sslcommerz": bool(SSLC_STORE_ID and SSLC_STORE_PASS), "sandbox": SSLC_SANDBOX,
             "demo": PAYMENTS_DEMO and not (SSLC_STORE_ID and SSLC_STORE_PASS),
             "bkash": BKASH_NUMBER, "nagad": NAGAD_NUMBER, "rocket": ROCKET_NUMBER, "open": PAID_OPEN,
-            "mobile": [{"key": k, "name": n, "number": v} for k, n, v in
-                       (("bkash", "bKash", BKASH_NUMBER), ("nagad", "Nagad", NAGAD_NUMBER),
-                        ("rocket", "Rocket", ROCKET_NUMBER)) if v]}
+            "mobile": [{"key": k, "name": n, "number": v, "ussd": d} for k, n, v, d in
+                       (("bkash", "bKash", BKASH_NUMBER, "*247#"), ("nagad", "Nagad", NAGAD_NUMBER, "*167#"),
+                        ("rocket", "Rocket", ROCKET_NUMBER, "*322#")) if v]} | _method_words()
+
+
+def _method_words():
+    """"bKash, Nagad or Rocket" and "bKash, Nagad and Rocket" for the methods that have a number."""
+    n = [name for name, v in (("bKash", BKASH_NUMBER), ("Nagad", NAGAD_NUMBER), ("Rocket", ROCKET_NUMBER)) if v]
+    join = lambda w: (", ".join(n[:-1]) + f" {w} " + n[-1]) if len(n) > 1 else "".join(n)
+    return {"names": join("or"), "names_and": join("and")}
+
+
+METHOD_NAMES = {"sslcommerz": "Card / mobile banking", "bkash_manual": "bKash", "nagad_manual": "Nagad",
+                "rocket_manual": "Rocket", "demo": "Test payment", "admin_grant": "Added by MD Lab"}
+templates.env.globals["method_names"] = METHOD_NAMES
+MAX_PENDING_MANUAL = 3   # manual payments one account can have waiting for a check at once
+
+
+def payment_admin_emails():
+    """Where to tell the site owner about a new mobile banking payment: the contact address
+    (forwarded to the owner's inbox) and the admin login, if that is a different address."""
+    out = [CONTACT["email"]]
+    if ADMIN_EMAIL and ADMIN_EMAIL not in out:
+        out.append(ADMIN_EMAIL)
+    return out
+
+
+def notify_payment_submitted(pay):
+    """Mail the owner that a manual payment waits for a check. Never raises."""
+    if not mail_enabled():
+        return
+    try:
+        name = METHOD_NAMES.get(pay["method"], pay["method"])
+        sent = pay.get("sent_bdt")
+        diff = sent is not None and abs(float(sent) - float(pay["amount_bdt"])) >= 0.5
+        lines = [f"<b>{html_escape(pay['email'])}</b> says they sent <b>{(sent if sent is not None else pay['amount_bdt']):g} BDT</b> "
+                 f"by {name} for {pay['ns']:g} ns.",
+                 f"Paid from: {pay['sender']}<br>Transaction ID: <b>{pay['trx_id']}</b><br>"
+                 f"Amount due for this order: {pay['amount_bdt']:g} BDT",
+                 ("<b>The amount sent is not the amount due.</b> Please check before you approve."
+                  if diff else "Please find this transaction in your " + name + " app, then approve or reject it."),
+                 "The time is added to their account only when you press Approve."]
+        text = (f"{pay['email']} says they sent {(sent if sent is not None else pay['amount_bdt']):g} BDT by {name} "
+                f"for {pay['ns']:g} ns.\nPaid from: {pay['sender']}\nTransaction ID: {pay['trx_id']}\n"
+                f"Amount due: {pay['amount_bdt']:g} BDT\n"
+                + ("The amount sent is not the amount due. Please check before you approve.\n" if diff else "")
+                + f"\nApprove or reject it on {PUBLIC_URL}/admin#payments\n")
+        html = mail_page("A mobile banking payment is waiting for your check", lines,
+                         ("Open Payments in admin", f"{PUBLIC_URL}/admin#payments"))
+        for to in payment_admin_emails():
+            send_mail(to, f"New {name} payment to check: {pay['trx_id']}", text, html)
+    except Exception:
+        pass
+
+
+def notify_payment_decided(pid, approved, reason=""):
+    """Mail the buyer that their manual payment was approved or rejected. Never raises."""
+    if not mail_enabled():
+        return
+    try:
+        with db() as c:
+            p = c.execute("SELECT p.*, u.email, u.name uname, COALESCE(u.credit_ns,0) credit FROM payments p "
+                          "JOIN users u ON u.id=p.user_id WHERE p.id=?", (pid,)).fetchone()
+        if not p or not p["email"]:
+            return
+        name = METHOD_NAMES.get(p["method"], p["method"])
+        hello = f"Hello {(p['uname'] or '').split()[0]}," if (p["uname"] or "").strip() else "Hello,"
+        link = f"{PUBLIC_URL}/billing"
+        if approved:
+            subject = f"Your MD Lab payment is confirmed: {p['ns']:g} ns added"
+            lines = [hello, f"We found your {name} payment (transaction ID <b>{p['trx_id']}</b>) and added "
+                     f"<b>{p['ns']:g} ns</b> of simulation time to your account.",
+                     f"Your paid balance is now {float(p['credit']):g} ns. It never expires."]
+            text = (f"{hello}\n\nWe found your {name} payment (transaction ID {p['trx_id']}) and added "
+                    f"{p['ns']:g} ns to your account. Your paid balance is now {float(p['credit']):g} ns.\n\n{link}\n")
+            title, btn = "Your payment is confirmed", ("Start a simulation", f"{PUBLIC_URL}/submit")
+        else:
+            subject = "Your MD Lab payment could not be confirmed"
+            why = (reason or "").strip()
+            lines = [hello, f"We could not confirm your {name} payment with transaction ID <b>{p['trx_id']}</b>, "
+                     "so no time was added.",
+                     *([f"Reason: {html_escape(why)}"] if why else []),
+                     f"If you did send the money, please reply to this email or write to {CONTACT['email']} "
+                     "with the transaction ID and a screenshot of the SMS, and we will sort it out."]
+            text = (f"{hello}\n\nWe could not confirm your {name} payment with transaction ID {p['trx_id']}, "
+                    "so no time was added.\n" + (f"Reason: {why}\n" if why else "")
+                    + f"\nIf you did send the money, reply to this email or write to {CONTACT['email']} with the "
+                    "transaction ID and a screenshot of the SMS.\n")
+            title, btn = "Your payment could not be confirmed", ("Open Billing", link)
+        send_mail(p["email"], subject, text, mail_page(title, lines, btn))
+    except Exception:
+        pass
 
 
 def require_paid_open():
@@ -3467,7 +3561,7 @@ def billing_page(request: Request, msg: str = "", err: str = ""):
         runs = c.execute("SELECT id,name,prod_ns,billing,charged_ns,refunded_ns,status,created_at FROM jobs "
                          "WHERE user_id=? AND billing='paid' ORDER BY created_at DESC LIMIT 50", (u["id"],)).fetchall()
     return render(request, "billing.html", quota=quota_info(u["id"]), payments=pays, runs=runs,
-                  pay_cfg=payment_config(), msg=msg[:200], err=err[:200])
+                  pay_cfg=payment_config(), msg=msg[:400], err=err[:300])
 
 
 def _packs(v):
@@ -3571,6 +3665,8 @@ async def demo_gateway_post(request: Request, tran: str):
 
 @app.post("/billing/manual")
 async def billing_manual(request: Request):
+    """A buyer says they sent money by bKash, Nagad or Rocket "Send Money". The payment is saved as
+    pending, the owner is told, and the time is added only when the owner approves it in admin."""
     u = require_user(request)
     form = await request.form()
     check_csrf(request, form.get("csrf", ""))
@@ -3581,25 +3677,50 @@ async def billing_manual(request: Request):
         raise HTTPException(400, "This payment method is not available")
     packs = _packs(form.get("packs"))
     sender = re.sub(r"[^\d]", "", str(form.get("sender", "")))
+    if sender.startswith("880") and len(sender) == 13:
+        sender = sender[2:]
     trx = re.sub(r"[^A-Za-z0-9]", "", str(form.get("trx_id", ""))).upper()
     if len(sender) == 12 and method == "rocket":
         sender = sender[:11]   # Rocket account numbers carry a check digit
+    back = "/billing?err="
     if not re.fullmatch(r"01\d{9}", sender) or not 6 <= len(trx) <= 20:
-        return RedirectResponse("/billing?err=" + urllib.parse.quote(
-            "Enter the 11-digit number you paid from and the transaction ID from your SMS."), status_code=303)
+        return RedirectResponse(back + urllib.parse.quote(
+            "Enter the 11-digit number you paid from and the transaction ID (TrxID) from your SMS."), status_code=303)
+    try:
+        sent = round(float(str(form.get("amount", "")).replace(",", "").strip()), 2)
+    except ValueError:
+        sent = -1.0
+    if not 1 <= sent <= 1_000_000:
+        return RedirectResponse(back + urllib.parse.quote("Enter the amount you sent, in taka."), status_code=303)
     st = settings()
     try:
         with db(write=True) as c:
+            # A transaction ID can be used once, whatever method it was entered under.
+            if c.execute("SELECT 1 FROM payments WHERE UPPER(trx_id)=? LIMIT 1", (trx,)).fetchone():
+                return RedirectResponse(back + urllib.parse.quote(
+                    "This transaction ID was already submitted. If you think this is a mistake, contact us."),
+                    status_code=303)
+            waiting = c.execute("SELECT COUNT(*) n FROM payments WHERE user_id=? AND status='pending' "
+                                "AND method LIKE '%_manual'", (u["id"],)).fetchone()["n"]
+            if waiting >= MAX_PENDING_MANUAL:
+                return RedirectResponse(back + urllib.parse.quote(
+                    f"You already have {waiting} payments waiting for a check. Please wait until they are "
+                    "confirmed, or contact us."), status_code=303)
             amount, disc = price_for(c, u["id"], packs, st)
+            ns = packs * float(st["pack_ns"])
             c.execute("INSERT INTO payments(user_id,tran_id,method,amount_bdt,ns,packs,status,sender,trx_id,created_at,"
-                      "discount_bdt) VALUES(?,?,?,?,?,?,'pending',?,?,?,?)",
-                      (u["id"], new_tran_id(), method + "_manual", amount,
-                       packs * float(st["pack_ns"]), packs, sender, trx, iso(), disc))
+                      "discount_bdt,sent_bdt) VALUES(?,?,?,?,?,?,'pending',?,?,?,?,?)",
+                      (u["id"], new_tran_id(), method + "_manual", amount, ns, packs, sender, trx, iso(), disc, sent))
     except IntegrityErrors:
-        return RedirectResponse("/billing?err=" + urllib.parse.quote("This transaction ID was already submitted."),
+        return RedirectResponse(back + urllib.parse.quote("This transaction ID was already submitted."),
                                 status_code=303)
-    return RedirectResponse("/billing?msg=" + urllib.parse.quote(
-        "Thanks! We will check the transaction and add your credit, usually within a few hours."), status_code=303)
+    notify_payment_submitted({"email": u["email"], "method": method + "_manual", "amount_bdt": amount,
+                              "sent_bdt": sent, "ns": ns, "sender": sender, "trx_id": trx})
+    msg = (f"Thanks! Your {METHOD_NAMES[method + '_manual']} payment ({trx}) is saved and waiting for a check. "
+           f"We add the {ns:g} ns when we find it, usually within a few hours, and email you.")
+    if abs(sent - amount) >= 0.5:
+        msg += f" Note: this order is {amount:g} BDT and you entered {sent:g} BDT, so we will check it by hand."
+    return RedirectResponse("/billing?msg=" + urllib.parse.quote(msg[:400]), status_code=303)
 
 
 def sslc_validate(tran: str, val_id: str):
@@ -3670,14 +3791,17 @@ async def admin_payment(request: Request, pid: int, action: str):
     require_admin(request)
     form = await request.form()
     check_csrf(request, form.get("csrf", ""))
+    reason = str(form.get("note", "")).strip()[:200]
     with db(write=True) as c:
         if action == "approve":
-            mark_paid(c, pid, note="approved by admin")
+            changed = mark_paid(c, pid, note="approved by admin", decided_at=iso())
         elif action == "reject":
-            c.execute("UPDATE payments SET status='rejected', note=? WHERE id=? AND status='pending'",
-                      (str(form.get("note", "rejected by admin"))[:200], pid))
+            changed = c.execute("UPDATE payments SET status='rejected', note=?, decided_at=? WHERE id=? AND "
+                                "status='pending'", (reason or "rejected by admin", iso(), pid)).rowcount == 1
         else:
             raise HTTPException(404)
+    if changed:
+        notify_payment_decided(pid, action == "approve", reason)
     return RedirectResponse("/admin#payments", status_code=303)
 
 
@@ -3841,17 +3965,17 @@ def about(request: Request):
 
 @app.get("/terms", response_class=HTMLResponse)
 def terms(request: Request):
-    return render(request, "policy.html", page="terms")
+    return render(request, "policy.html", page="terms", pay_cfg=payment_config())
 
 
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy(request: Request):
-    return render(request, "policy.html", page="privacy")
+    return render(request, "policy.html", page="privacy", pay_cfg=payment_config())
 
 
 @app.get("/refund-policy", response_class=HTMLResponse)
 def refund_policy(request: Request):
-    return render(request, "policy.html", page="refund")
+    return render(request, "policy.html", page="refund", pay_cfg=payment_config())
 
 
 # ----------------------------------------------------------------------------

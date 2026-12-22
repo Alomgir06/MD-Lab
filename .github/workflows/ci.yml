@@ -50,6 +50,9 @@ jobs:
       - name: Web tests
         run: python tests/test_web.py
 
+      - name: bKash, Nagad and Rocket payment tests
+        run: python tests/test_payments_manual.py
+
       - name: Analysis tests
         run: python tests/test_analysis.py
 

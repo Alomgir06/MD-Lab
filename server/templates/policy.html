@@ -2,6 +2,7 @@
 {% block body %}
 {% set keep_days = settings.result_retention_days|string %}
 {% set trim_days = settings.trajectory_retention_days|string %}
+{% set paid = pay_cfg.open and pay_cfg.mobile %}{% set pay_names = pay_cfg.names %}
 <div class="section policy" style="max-width:820px">
 <p class="small muted">Last updated: {{ policy_updated }} · Applies to MD Lab (mdlabbd.com)</p>
 {% if page == 'terms' %}
@@ -61,11 +62,23 @@ safety, medical or regulatory decision. Please check your results, and if you pu
 service or other users at risk. Where we can, we will tell you why.</p>
 
 <h3>7. Free and paid time</h3>
+{% if paid %}
+<p>Every account gets free simulation time each month, within the monthly free time and the per-run limits shown on the
+<a href="/pricing">pricing page</a>. A run that fails, or that you cancel before it starts, does not count against your
+free time.</p>
+<p>For longer runs you can buy packs of simulation time at the price shown on the pricing page and on your Billing page
+before you pay. At present you pay by {{ pay_names }} <i>Send Money</i> to the number shown there, and then enter the
+transaction ID on your Billing page. We check each payment by hand, and the time is added to your account once we find
+it. Please enter only transactions you made yourself, from your own account. Bought time does not expire, and later
+price changes do not affect time you have already bought. The <a href="/refund-policy">refund policy</a> explains what
+happens if a run fails or a payment cannot be confirmed.</p>
+{% else %}
 <p>MD Lab is free to use at present, within the monthly free time and the per-run limits shown on the
 <a href="/pricing">pricing page</a>. A run that fails, or that you cancel before it starts, does not count against your
 free time. If paid simulation time is offered in future, its price, payment methods and refund terms will be shown on
 the pricing page and in the <a href="/refund-policy">refund policy</a> before you pay, and later price changes will not
 affect time you have already bought.</p>
+{% endif %}
 
 <h3>8. Keeping your files</h3>
 <p>MD Lab is not a long-term archive.{% if keep_days != '0' %} The input files and results of every run are deleted
@@ -126,9 +139,16 @@ question or request, write to <a href="mailto:{{ contact.email }}">{{ contact.em
   <li><b>Messages:</b> what you send us through the support form, the institution form or email.</li>
   <li><b>Technical records:</b> short-lived records needed for security, such as sign-in attempts and rate limits, a
     record of the emails the site sent you, and an anonymous daily visit count.</li>
+{% if paid %}
+  <li><b>Payments:</b> when you buy time, we keep the method ({{ pay_names }}), the amount you sent and the amount
+    due, the mobile number you paid from, the transaction ID, and whether we confirmed the payment. We use these only to
+    check the payment, keep your balance right and answer questions about it. MD Lab never asks for your PIN or the
+    one-time code, and never sees them.</li>
+{% else %}
   <li><b>Payments:</b> none at present, because MD Lab is free. If paid time is offered in future, we will keep only the
     amount, the method and the transaction reference. Card numbers and mobile banking PINs are handled by the payment
     provider and never reach MD Lab.</li>
+{% endif %}
 </ul>
 <p>Please do not upload personal data, patient information or anything that identifies a person. Simulations never
 need it.</p>
@@ -216,21 +236,41 @@ tell signed-in users on the site or by email.</p>
 
 {% else %}
 <h2>Refund policy</h2>
+{% if paid %}
+<div class="card policy-summary"><b>In short:</b> if a run fails, its time comes back to you automatically, and if you
+cancel a run, the unused part comes back. If we cannot confirm a payment, no time is added, and we help you sort it out
+or return the money.</div>
+{% else %}
 <div class="card policy-summary"><b>In short:</b> MD Lab is free at present and takes no payments. If a run fails, or
 you cancel it before it starts, its time is given back to you automatically.</div>
+{% endif %}
 
 <h3>1. Simulation time is given back automatically</h3>
 <ul>
   <li>If a run fails for any reason, it does not count against your free time.</li>
   <li>If you cancel a run before it starts, it does not count against your free time.</li>
+{% if paid %}
+  <li>If a paid run fails, its full length is returned to your paid balance. If you cancel a paid run, the unused part
+    is returned.</li>
+{% else %}
   <li>If paid time is used in future, the full length of a failed run is returned to your balance, and so is the unused
     part of a run you cancel.</li>
+{% endif %}
 </ul>
 
 <h3>2. Payments</h3>
+{% if paid %}
+<p>You pay for time by {{ pay_names }} <i>Send Money</i> and enter the transaction ID on your Billing page. We check
+each payment by hand. When we find it, the time is added to your account and we email you. If we cannot find the
+transaction, or the details do not match, we reject it, no time is added, and we email you the reason. If you did send
+the money, contact us with the transaction ID and a screenshot of the SMS, and we will look into it.</p>
+<p>Bought time is added to your balance and does not expire. If you want money back for bought time that you have not
+used, contact us with the transaction ID.</p>
+{% else %}
 <p>MD Lab does not take any payments at the moment, so there is nothing to refund. If paid simulation time is offered
 in future, the money-refund terms (how long you have to ask, and how long a refund takes) will be published on this
 page and shown before you pay. They will apply to payments made after they are published.</p>
+{% endif %}
 
 <h3>3. Wrong or duplicate payments</h3>
 <p>If you ever send money to MD Lab by mistake, or are charged twice, contact us with the transaction ID and we will

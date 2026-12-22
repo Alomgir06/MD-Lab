@@ -1,0 +1,37 @@
+{# How to pay by bKash, Nagad or Rocket "Send Money". Used on /pricing and /billing.
+   Needs pay_cfg. first_price / pack_price are the amounts to show (BDT). #}
+{% set nums = pay_cfg.mobile|map(attribute='number')|unique|list %}
+<div class="mpay">
+  <div class="mpay-number">
+    <div>
+      <div class="mpay-label">Send Money to {% if nums|length == 1 %}this number{% else %}one of these numbers{% endif %}</div>
+      {% if nums|length == 1 %}
+      <div class="mpay-num"><span id="mpay-num">{{ nums[0] }}</span>
+        <button type="button" class="btn small ghost mpay-copy" data-copy="{{ nums[0] }}" aria-label="Copy the number">Copy</button></div>
+      <div class="small muted">The same number for {{ pay_cfg.names_and }}.</div>
+      {% else %}
+      {% for m in pay_cfg.mobile %}<div class="mpay-num small-num">{{ m.name }}: <span>{{ m.number }}</span>
+        <button type="button" class="btn small ghost mpay-copy" data-copy="{{ m.number }}">Copy</button></div>{% endfor %}
+      {% endif %}
+    </div>
+    <div class="mpay-methods">{% for m in pay_cfg.mobile %}<span class="mpay-chip mpay-{{ m.key }}">{{ m.name }}</span>{% endfor %}</div>
+  </div>
+
+  <div class="mpay-prices">
+    {% if first_price < pack_price %}
+    <div><b>{{ bdt(first_price) }} BDT</b><span>your first pack ({{ settings.pack_ns }} ns, welcome offer)</span></div>
+    {% endif %}
+    <div><b>{{ bdt(pack_price) }} BDT</b><span>each {% if first_price < pack_price %}further {% endif %}pack of {{ settings.pack_ns }} ns</span></div>
+  </div>
+
+  <ol class="mpay-steps">
+    <li><b>Choose how many packs</b> {% if on_billing %}in the form. It{% else %}on the Billing page. It{% endif %} shows the exact amount to send.</li>
+    <li><b>Send Money</b> that amount from your {{ pay_cfg.names }} app, or dial
+      {% for m in pay_cfg.mobile %}<span class="nw">{{ m.ussd }} ({{ m.name }})</span>{% if not loop.last %}, {% endif %}{% endfor %}.</li>
+    <li><b>Copy the transaction ID (TrxID)</b> from the confirmation SMS or the app.</li>
+    <li><b>Enter it {% if on_billing %}in the form{% else %}on the Billing page{% endif %}</b> with the number you paid from and the amount you sent.</li>
+    <li><b>We check the payment and add your time</b>, usually within a few hours, and email you when it is done.</li>
+  </ol>
+  <p class="small muted mpay-safe">Use <i>Send Money</i>, not Cash Out. MD Lab will never ask for your PIN or the
+    one-time code. Payments are checked by hand, so time is added only after we find your transaction.</p>
+</div>

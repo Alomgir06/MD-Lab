@@ -32,7 +32,7 @@
   <div class="card chart"><b>Revenue per day (BDT)</b>{{ bars(s.revenue_series, '#10243A') }}</div>
 </div>
 
-<div class="tabs"><a href="#messages">Messages{% set newmsg = inquiries|selectattr("status","equalto","new")|list|length %}{% if newmsg %} ({{ newmsg }}){% endif %}</a><a href="#jobs">Jobs</a><a href="#payments">Payments</a><a href="#workers">Workers</a><a href="#users">Users</a><a href="#traffic">Traffic</a><a href="#settings">Prices and limits</a></div>
+<div class="tabs"><a href="#messages">Messages{% set newmsg = inquiries|selectattr("status","equalto","new")|list|length %}{% if newmsg %} ({{ newmsg }}){% endif %}</a><a href="#jobs">Jobs</a><a href="#payments">Payments{% set npend = payments|selectattr("status","equalto","pending")|list|length %}{% if npend %} ({{ npend }}){% endif %}</a><a href="#workers">Workers</a><a href="#users">Users</a><a href="#traffic">Traffic</a><a href="#settings">Prices and limits</a></div>
 
 <h3 id="messages">Messages from the contact forms</h3>
 <p class="small muted">Institution enquiries and support requests land here. No email is sent, so reply from your own mailbox.</p>
@@ -67,17 +67,22 @@
 <h3 id="payments">Payments</h3>
 <p class="small muted">Online gateway: {% if pay_cfg.sslcommerz %}SSLCommerz {{ 'sandbox' if pay_cfg.sandbox else 'live' }}{% elif pay_cfg.demo %}test mode (simulated){% else %}not set up{% endif %} ·
  bKash: {{ pay_cfg.bkash or 'off' }} · Nagad: {{ pay_cfg.nagad or 'off' }} · Rocket: {{ pay_cfg.rocket or 'off' }} · Paid packs: {{ 'open' if pay_cfg.open else 'hidden (coming soon)' }}{% if s.storage_mb is not none %} · Stored files: {{ s.storage_mb }} MB of the 500 MB free database{% endif %}</p>
-<div class="card table-card"><table>
-<tr><th>Date (UTC)</th><th>User</th><th>Method</th><th>Amount</th><th>Time</th><th>Sender / TrxID</th><th>Status</th><th></th></tr>
-{% for p in payments %}<tr>
- <td class="small">{{ p.created_at[:16].replace('T',' ') }}</td><td class="small">{{ p.email }}</td><td>{{ p.method }}</td>
- <td>{{ p.amount_bdt|round(0)|int }} BDT{% if p.discount_bdt %} <span class="small muted">({{ p.discount_bdt|round(0)|int }} off)</span>{% endif %}</td><td>{{ p.ns|round(1) }} ns</td>
- <td class="small">{{ p.sender or '' }}<div class="muted">{{ p.trx_id or p.tran_id }}</div></td>
- <td><span class="badge b-{{ p.status }}">{{ p.status }}</span>{% if p.note %}<div class="small muted">{{ p.note }}</div>{% endif %}</td>
- <td>{% if p.status=='pending' and p.method.endswith('_manual') %}
-   <form class="inline" method="post" action="/admin/payments/{{ p.id }}/approve"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Approve</button></form>
-   <form class="inline" method="post" action="/admin/payments/{{ p.id }}/reject"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn danger small">Reject</button></form>{% endif %}</td>
-</tr>{% else %}<tr><td colspan="8" class="muted">No payments yet.</td></tr>{% endfor %}
+{% set pend = payments|selectattr("status","equalto","pending")|list %}
+<p class="small">{% if pend %}<b>{{ pend|length }} waiting for your check.</b> Open your bKash, Nagad or Rocket app, find the transaction ID and the amount, then press Approve (adds the time and emails the buyer) or Reject (emails the buyer the reason).{% else %}Nothing is waiting for a check.{% endif %}</p>
+<div class="card table-card"><table class="pay-table">
+<tr><th>Date (UTC)</th><th>User</th><th>Method</th><th>Due</th><th>Sent</th><th>Time</th><th>Paid from / TrxID</th><th>Status</th><th></th></tr>
+{% for p in payments %}{% set mismatch = p.sent_bdt is not none and ((p.sent_bdt - p.amount_bdt)|abs) >= 0.5 %}<tr class="{{ 'pay-pending' if p.status=='pending' else '' }}">
+ <td data-l="Date" class="small">{{ p.created_at[:16].replace('T',' ') }}</td><td data-l="User" class="small">{{ p.email }}</td><td data-l="Method">{{ method_names.get(p.method, p.method) }}</td>
+ <td data-l="Due">{{ p.amount_bdt|round(0)|int }} BDT{% if p.discount_bdt %} <span class="small muted">({{ p.discount_bdt|round(0)|int }} off)</span>{% endif %}</td>
+ <td data-l="Sent">{% if p.sent_bdt is not none %}<span class="{{ 'pay-mismatch' if mismatch else '' }}">{{ p.sent_bdt|round(0)|int }} BDT</span>{% if mismatch %}<div class="small pay-mismatch">not the amount due</div>{% endif %}{% else %}<span class="muted">·</span>{% endif %}</td>
+ <td data-l="Time">{{ p.ns|round(1) }} ns</td>
+ <td data-l="Paid from / TrxID" class="small">{{ p.sender or '' }}<div class="pay-trx">{{ p.trx_id or p.tran_id }}</div></td>
+ <td data-l="Status"><span class="badge b-{{ p.status }}">{{ p.status }}</span>{% if p.note %}<div class="small muted">{{ p.note }}</div>{% endif %}</td>
+ <td class="pay-act">{% if p.status=='pending' and p.method.endswith('_manual') %}
+   <form class="inline" method="post" action="/admin/payments/{{ p.id }}/approve" onsubmit="return confirm('Approve {{ p.trx_id }} and add {{ p.ns|round(1) }} ns to this account?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small primary">Approve</button></form>
+   <form class="inline pay-reject" method="post" action="/admin/payments/{{ p.id }}/reject" onsubmit="return confirm('Reject {{ p.trx_id }}? The buyer gets an email with your reason.')"><input type="hidden" name="csrf" value="{{ csrf }}">
+     <input type="text" name="note" maxlength="200" placeholder="Reason (sent to the buyer)" aria-label="Reason for rejecting"><button class="btn danger small">Reject</button></form>{% endif %}</td>
+</tr>{% else %}<tr><td colspan="9" class="muted">No payments yet.</td></tr>{% endfor %}
 </table></div>
 
 <h3 id="workers">Simulation workers</h3>

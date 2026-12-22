@@ -1,17 +1,31 @@
-{% extends "base.html" %}{% block title %}Pricing: free molecular dynamics simulation{% endblock %}{% block description %}MD Lab gives every account free molecular dynamics simulation time every month. Longer runs use low-cost access packs, paid by card or mobile banking.{% endblock %}
+{% extends "base.html" %}{% block title %}Pricing: free molecular dynamics simulation{% endblock %}{% block description %}MD Lab gives every account free molecular dynamics simulation time every month. Longer runs use low-cost access packs, paid by bKash, Nagad or Rocket.{% endblock %}
 {% block body %}
 <div class="section">
   <div class="center"><div class="kicker">Pricing</div><h2>Simple pricing for students, researchers and institutions</h2>
     <p class="sub">{{ settings.free_monthly_ns }} ns free every month. Buy a pack for longer runs, or ask about a group plan.</p></div>
   {% include "_plans.html" %}
+  {% if not pay_cfg.open %}
+  <p class="small muted" style="text-align:center;margin-top:22px">Paid packs open soon. The free monthly time is available now.</p>
+  {% else %}
+  {% if pay_cfg.sslcommerz %}
   <p class="center muted small" style="margin-top:22px">Pay with</p>
-  <div class="pay-logos"><span>Visa</span><span>Mastercard</span><span>bKash</span><span>Nagad</span><span>Rocket</span><span>and more</span></div>{% if not pay_cfg.open %}<p class="small muted" style="text-align:center">Paid packs open soon. The free monthly time is available now.</p>{% endif %}
+  <div class="pay-logos"><span>Visa</span><span>Mastercard</span><span>bKash</span><span>Nagad</span><span>Rocket</span><span>and more</span></div>
   <p class="center small muted">Online payments are processed by a licensed Bangladeshi payment gateway. MD Lab never sees or stores your card number.</p>
+  {% endif %}
+  {% if pay_cfg.mobile %}
+  <div class="card mpay-card" id="how-to-pay">
+    <div class="mpay-head"><div><div class="kicker">How to pay</div><h3 style="margin:4px 0 0">Pay by {{ pay_cfg.names }}</h3></div>
+      <a class="btn primary" href="{{ '/billing#pay' if user else '/signup' }}">{{ 'Pay now' if user else 'Create a free account to pay' }}</a></div>
+    {% set pack_price = settings.pack_price_bdt|float %}{% set first_price = (pack_price * (100 - settings.first_purchase_discount_pct|float) / 100)|round %}
+    {% include "_mobile_pay.html" %}
+  </div>
+  {% endif %}
+  {% endif %}
 
   <h3 class="center" style="margin-top:60px">How paid time is used</h3>
   <div class="grid3">
-    <div class="card"><h4 style="margin-top:0">Example 1</h4><p class="muted">A 20 ns run when you still have free time this month uses <b>free time</b>. Your paid balance is not touched.</p></div>
-    <div class="card"><h4 style="margin-top:0">Example 2</h4><p class="muted">A 100 ns run uses <b>100 ns</b> from your paid balance, which is exactly one pack.</p></div>
+    <div class="card"><h4 style="margin-top:0">Example 1</h4><p class="muted">A {{ settings.free_job_max_ns }} ns run when you still have free time this month uses <b>free time</b>. Your paid balance is not touched.</p></div>
+    <div class="card"><h4 style="margin-top:0">Example 2</h4><p class="muted">A {{ settings.pack_ns }} ns run uses <b>{{ settings.pack_ns }} ns</b> from your paid balance, which is exactly one pack.</p></div>
     <div class="card"><h4 style="margin-top:0">Example 3</h4><p class="muted">If a paid run fails, all of its time comes back. If you cancel it halfway, the unused half comes back.</p></div>
   </div>
 
@@ -24,4 +38,7 @@
     <details><summary>Can my lab or department buy time together?</summary><p>Yes. Send us a request on the <a href="/institutions">institutions page</a> and we will set it up with you.</p></details>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>document.querySelectorAll('.mpay-copy').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600);});}));</script>
 {% endblock %}
