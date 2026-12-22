@@ -34,8 +34,13 @@
   <nav class="main" id="nav" aria-label="Main">
     <a class="nav-link {{ 'active' if path=='/' }}" href="/">Home</a>
     <a class="nav-link {{ 'active' if path=='/submit' }}" href="{{ '/submit' if user else '/signup' }}">Simulate</a>
-    <a class="nav-link {{ 'active' if path=='/samples' }}" href="/samples">Samples</a>
-    <a class="nav-link {{ 'active' if path.startswith('/help') }}" href="/help">Guide</a>
+    <div class="nav-dd guide-dd {{ 'active' if path.startswith('/help') or path=='/samples' }}">
+      <button class="nav-link dd-btn" type="button" aria-expanded="false" aria-haspopup="true">Guide {{ icon('chev', 14) }}</button>
+      <div class="dd-menu" role="menu" aria-label="Guide">
+        {{ dd_item('/help', 'book', 'Guide', 'How to run MD Lab and read results') }}
+        {{ dd_item('/samples', 'chart', 'Samples', 'Real example runs to explore') }}
+      </div>
+    </div>
     <a class="nav-link {{ 'active' if path=='/methods' }}" href="/methods">Methods</a>
     <a class="nav-link {{ 'active' if path=='/pricing' }}" href="/pricing">Pricing</a>
     <a class="nav-link {{ 'active' if path=='/about' }}" href="/about">About</a>

@@ -489,6 +489,17 @@ with A.db() as cur:
 check("account, runs and files are deleted", gone_u is None and gone_j is None and not A.flist("jobs/gonejob00001/results"),
       r.status_code)
 
+print("-- menu: Samples sits under Guide --")
+for p in ("/samples", "/help", "/help/bn", "/"):
+    r = c.get(p)
+    nav = r.text.split('id="nav"', 1)[1].split("</nav>", 1)[0]
+    dd = nav.split('guide-dd', 1)[1].split('</div>\n    </div>', 1)[0] if 'guide-dd' in nav else ""
+    check("guide dropdown holds Guide and Samples on " + p, 'href="/help"' in dd and 'href="/samples"' in dd)
+    check("no separate Samples menu item on " + p, nav.count('href="/samples"') == 1)
+    check("Methods still its own menu item on " + p, 'class="nav-link ' in nav and 'href="/methods">Methods</a>' in nav)
+    active = 'guide-dd active' in nav
+    check("Guide marked active on " + p, active == (p != "/"))
+
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")
 shutil.rmtree(WORK, ignore_errors=True)
