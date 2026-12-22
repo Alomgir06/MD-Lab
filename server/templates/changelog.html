@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}What's new{% endblock %}{% block description %}What has changed on MD Lab, by date: new features, improvements and fixes to the free molecular dynamics web server.{% endblock %}
+{% block full %}
+<section class="page-hero slim-hero"><div class="wrap">
+  <span class="eyebrow">Changelog</span>
+  <h1>What's new in MD Lab</h1>
+  <p class="lead">The main updates to MD Lab, newest first.{% if entries %} Last updated {{ entries[0].label }}.{% endif %}
+    To see whether the site and the GPU machines are working right now, open <a href="/status">System status</a>.</p>
+</div></section>
+<main class="wrap"><div class="section narrow">
+  {% if entries %}
+  <ol class="cl-list">
+    {% for e in entries %}
+    <li class="cl-entry" id="d{{ e.date }}">
+      <div class="cl-date"><time datetime="{{ e.date }}"><b>{{ e.day }}</b><span>{{ e.month }} {{ e.year }}</span></time></div>
+      <div class="card cl-card">
+        <h2><a href="#d{{ e.date }}" class="cl-anchor">{{ e.title }}</a></h2>
+        <ul>
+          {% for i in e['items'] %}
+          <li><span class="cl-tag cl-{{ i.kind }}">{{ kinds[i.kind] }}</span><span class="cl-text">{{ i.text }}{% if i.link %} <a href="{{ i.link }}" class="cl-more">Open</a>{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">No changes have been listed yet.</p>
+  {% endif %}
+  <p class="muted small cl-foot">Dates are Bangladesh time. Have an idea or found a problem? <a href="/support#request">Tell us</a>.</p>
+</div></main>
+{% endblock %}

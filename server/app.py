@@ -155,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "8.0"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "8.1"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -961,7 +961,7 @@ def contact_alias():
 # Pages search engines should index. Everything under /jobs, /s, /admin and the
 # account pages is private, so robots.txt keeps crawlers out of them.
 PUBLIC_PAGES = ["/", "/help", "/help/bn", "/methods", "/samples", "/pricing", "/about", "/publications",
-                "/institutions", "/support", "/status", "/security",
+                "/institutions", "/support", "/status", "/changelog", "/security",
                 "/terms", "/privacy", "/refund-policy"]
 templates.env.globals["public_pages"] = PUBLIC_PAGES
 
@@ -4312,6 +4312,46 @@ def db_ping(sql):
 @app.get("/status", response_class=HTMLResponse)
 def status_page(request: Request):
     return render(request, "status.html", st=system_status())
+
+
+# What's new. The entries live in server/changelog.json (newest first) so a new line can be added
+# without touching code; the bundle tool packs the file next to the app.
+CHANGELOG_KINDS = {"new": "New", "improved": "Improved", "fixed": "Fixed"}
+
+
+def load_changelog():
+    try:
+        with open(os.path.join(HERE, "changelog.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    out = []
+    for e in data.get("entries", []):
+        try:
+            d = dt.datetime.strptime(e["date"], "%Y-%m-%d")
+        except (KeyError, ValueError):
+            continue
+        items = [{"kind": i.get("kind") if i.get("kind") in CHANGELOG_KINDS else "improved",
+                  "text": str(i.get("text", "")),
+                  "link": i["link"] if str(i.get("link", "")).startswith("/") else None}
+                 for i in e.get("items", []) if i.get("text")]
+        out.append({"date": e["date"], "label": f"{d.day} {d.strftime('%B %Y')}", "day": str(d.day),
+                    "month": d.strftime("%b"), "year": str(d.year), "title": str(e.get("title", "")), "items": items})
+    out.sort(key=lambda e: e["date"], reverse=True)
+    return out
+
+
+CHANGELOG = load_changelog()
+
+
+@app.get("/changelog", response_class=HTMLResponse)
+def changelog_page(request: Request):
+    return render(request, "changelog.html", entries=CHANGELOG, kinds=CHANGELOG_KINDS)
+
+
+@app.get("/whats-new")
+def changelog_alias():
+    return RedirectResponse("/changelog", status_code=301)
 
 
 @app.get("/security", response_class=HTMLResponse)

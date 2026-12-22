@@ -56,7 +56,7 @@ def login(email, pw):
 
 # --- public pages all render
 for p in ["/", "/help", "/help/bn", "/pricing", "/samples", "/about", "/publications", "/terms", "/privacy",
-          "/refund-policy", "/institutions", "/security", "/status", "/support", "/login", "/signup",
+          "/refund-policy", "/institutions", "/security", "/status", "/changelog", "/support", "/login", "/signup",
           "/forgot", "/robots.txt", "/sitemap.xml"]:
     r = c.get(p); check(f"GET {p}", r.status_code == 200, r.status_code)
 
@@ -499,6 +499,20 @@ for p in ("/samples", "/help", "/help/bn", "/"):
     check("Methods still its own menu item on " + p, 'class="nav-link ' in nav and 'href="/methods">Methods</a>' in nav)
     active = 'guide-dd active' in nav
     check("Guide marked active on " + p, active == (p != "/"))
+
+print("-- What's new page --")
+import json as _json
+cl = _json.load(open(os.path.join(os.path.dirname(os.path.abspath(A.__file__)), "changelog.json"), encoding="utf-8"))
+dates = [e["date"] for e in cl["entries"]]
+check("changelog entries are newest first", dates == sorted(dates, reverse=True), dates)
+check("every changelog item has a known kind and plain text",
+      all(i.get("kind") in A.CHANGELOG_KINDS and i.get("text") and "<" not in i["text"]
+          and str(i.get("link", "/")).startswith("/") for e in cl["entries"] for i in e["items"]))
+r = c.get("/changelog")
+check("changelog page lists every entry", all(f'datetime="{d}"' in r.text for d in dates), r.status_code)
+check("changelog linked from the footer", 'href="/changelog"' in r.text.split("<footer", 1)[1])
+check("changelog linked from the status page", 'href="/changelog"' in c.get("/status").text)
+check("changelog in the sitemap", "/changelog" in c.get("/sitemap.xml").text)
 
 print()
 print("FAILURES:", ", ".join(fails) if fails else "none")

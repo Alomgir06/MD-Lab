@@ -92,6 +92,7 @@ A worker needs no public IP address. See [docs/architecture.md](docs/architectur
 md-lab/
 ├── server/            FastAPI website: accounts, job form, queue, results, admin, worker API
 │   ├── app.py         the whole site (deployed as mdlab_site.py inside the code bundle)
+│   ├── changelog.json the entries of the public What's new page (/changelog)
 │   ├── templates/     Jinja2 pages
 │   └── static/        CSS, JS, logos, icons, sample results (static/samples/), team photo
 ├── deploy-vercel/     what Vercel runs: a small loader that starts the approved code bundle
@@ -164,6 +165,18 @@ solvate → genion → steepest-descent EM → NVT 100 ps (position restraints) 
 - Paid packs are off (`MDLAB_PAID_PACKS=0`) until hosting moves off Vercel's non-commercial Hobby plan.
 
 Next steps and costs are in [docs/cost-and-domain-plan.md](docs/cost-and-domain-plan.md).
+
+### What's new page
+
+The public page at `/changelog` (linked from the footer and the Status page) is built from
+`server/changelog.json`. With every major change, add one line there in the same commit:
+
+1. Put a new entry at the top of `entries` (newest first), or add to today's entry if it exists:
+   `{"date": "YYYY-MM-DD", "title": "Short headline", "items": [...]}` (date in Bangladesh time).
+2. Each item is `{"kind": "new" | "improved" | "fixed", "text": "One plain sentence for users", "link": "/page"}`;
+   `link` is optional and must be a page on this site. No HTML in `text`.
+3. List only major updates. Small fixes, menu, layout and wording changes stay out.
+4. Run `python tests/test_web.py` (it checks the order and the fields), rebuild the code bundle and deploy as usual.
 
 ## Tests
 

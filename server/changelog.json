@@ -1,0 +1,91 @@
+{
+  "_how_to_add": "List only major updates, not small fixes or menu and wording changes. Add a new entry at the TOP of entries (newest first). date is YYYY-MM-DD in Bangladesh time. kind is new, improved or fixed. link (optional) is a page on this site, starting with /. Text is plain: no HTML. tests/test_web.py checks this file.",
+  "entries": [
+    {
+      "date": "2026-12-22",
+      "title": "Methods and citation",
+      "items": [
+        {
+          "kind": "new",
+          "text": "A Methods page lists every setting of the OpenMM and GROMACS protocols, the software versions and a methods paragraph you can copy into your paper.",
+          "link": "/methods"
+        },
+        {
+          "kind": "new",
+          "text": "Every finished run has a \"Methods for this run\" box and a methods.txt file, written from that run's own settings."
+        },
+        {
+          "kind": "new",
+          "text": "MD Lab now has a DOI on Zenodo (10.5281/zenodo.25522440). The guide's How to cite section gives it in APA and BibTeX with copy buttons.",
+          "link": "/help#cite"
+        },
+        {
+          "kind": "new",
+          "text": "A Delete files button on finished runs, and final Terms, Privacy and Refund policies that say how long files are kept and who can see them.",
+          "link": "/privacy"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "title": "Video tutorial",
+      "items": [
+        {
+          "kind": "new",
+          "text": "A three-and-a-half-minute video tutorial on the home page and in both guides, with chapters and captions.",
+          "link": "/help"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "GROMACS, email and replicates",
+      "items": [
+        {
+          "kind": "new",
+          "text": "GROMACS is available as a second engine, for proteins and protein-ligand complexes, with MM-GBSA binding energy.",
+          "link": "/submit"
+        },
+        {
+          "kind": "new",
+          "text": "Email: confirm your address, reset a forgotten password, and get an email when your run finishes."
+        },
+        {
+          "kind": "new",
+          "text": "A \"Run again, new seed\" button on finished runs, for replicate simulations."
+        },
+        {
+          "kind": "new",
+          "text": "A Hydrogens option: keep the hydrogens in your file, or rebuild them at the chosen pH."
+        },
+        {
+          "kind": "improved",
+          "text": "The Compare page has colours, groups with mean and SD for replicates, smoothing, and 300 dpi PNG, SVG and CSV downloads."
+        },
+        {
+          "kind": "new",
+          "text": "New analyses: a convergence check, a ligand interaction fingerprint and per-residue interaction energies."
+        },
+        {
+          "kind": "new",
+          "text": "Share a finished run with a read-only link, and download its exact inputs as a zip to repeat it elsewhere."
+        },
+        {
+          "kind": "new",
+          "text": "A guide in Bengali.",
+          "link": "/help/bn"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-18",
+      "title": "A home of its own",
+      "items": [
+        {
+          "kind": "new",
+          "text": "MD Lab moved to its own address, www.mdlabbd.com."
+        }
+      ]
+    }
+  ]
+}

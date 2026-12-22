@@ -1,4 +1,5 @@
 """Pack server/app.py (as mdlab_site.py), server/templates and the small static files (CSS, JS, logo)
+and server/changelog.json
 into one zip for the Vercel loader. Static files in the bundle are served before any copy in the database.
 Usage: python3 tools/make_code_bundle.py OUT.zip   -> prints the sha256 to put in MDLAB_CODE_SHA256."""
 import hashlib, os, sys, zipfile
@@ -7,6 +8,8 @@ out = sys.argv[1]
 items = [("mdlab_site.py", os.path.join(root, "app.py"))]
 tdir = os.path.join(root, "templates")
 items += sorted(("templates/" + f, os.path.join(tdir, f)) for f in os.listdir(tdir) if f.endswith(".html"))
+if os.path.exists(os.path.join(root, "changelog.json")):  # the What's new entries, read next to the app
+    items.append(("changelog.json", os.path.join(root, "changelog.json")))
 sdir = os.path.join(root, "static")
 items += sorted(("static/" + f, os.path.join(sdir, f)) for f in os.listdir(sdir) if f.endswith((".css", ".js", ".json", ".svg", ".webp", ".png", ".ico", ".jpg")))
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
