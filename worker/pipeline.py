@@ -456,6 +456,11 @@ def run(workdir: str, params: dict, progress, platform_name=None):
         "ns_per_day": round(ns_day, 1), "wall_time_h": round((time.time() - t_start) / 3600, 3),
         "seed": seed, "params": p,
     })
+    try:
+        from versions import software_versions
+        summary["versions"] = software_versions()
+    except Exception as e:  # a missing version never stops a run
+        ctx.log(f"Software versions not recorded: {e}")
     with open(ctx.path("results", "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     progress("analysis", 1.0)

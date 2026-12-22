@@ -731,6 +731,11 @@ def run(workdir: str, params: dict, progress, platform_name=None):
                     "seed": seed, "params": p})
     if has_ligand:
         summary["ligand_ff"] = "GAFF2 + AM1-BCC (ACPYPE)"
+    try:
+        from versions import software_versions
+        summary["versions"] = software_versions()
+    except Exception as e:  # a missing version never stops a run
+        ctx.log(f"Software versions not recorded: {e}")
     with open(os.path.join(res, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     progress("analysis", 1.0)

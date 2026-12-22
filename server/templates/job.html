@@ -64,6 +64,30 @@
   See the <i>Convergence check</i> figure below.</div>{% endif %}
 {% endif %}
 
+{% if methods %}
+<h3 id="methods">Methods for this run</h3>
+<div class="card methods-run">
+  <p class="small muted">Written from this run's own settings, seed, log and recorded software versions. Read it once
+    against your study before you paste it into a paper.</p>
+  <div class="cite-head"><b>Methods paragraph</b><span class="mr-actions">
+    <button type="button" class="btn ghost small" data-copy="run-methods">Copy</button>
+    <a class="btn small" href="{{ base }}/methods.txt">Download methods.txt</a></span></div>
+  <div class="cite-block methods-text" id="run-methods">{% for p in methods.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>
+  {% for n in methods.notes %}<p class="small muted mr-note">{{ n }}</p>{% endfor %}
+  <details class="refs-box"><summary>Settings of this run</summary>
+    <div class="table-wrap"><table class="ftable mtable">{% for k, v in methods.rows %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></div>
+  </details>
+  {% if methods.versions %}<details class="refs-box"><summary>Software versions recorded by this run</summary>
+    <div class="table-wrap"><table class="ftable mtable">{% for k, v in methods.versions.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></div>
+  </details>{% endif %}
+  <details class="refs-box"><summary>References to cite ({{ methods.refs|length }})</summary>
+    <ol class="refs" id="run-refs">{% for r in methods.refs %}<li>{{ r|doi_link }}</li>{% endfor %}</ol>
+    <button type="button" class="btn ghost small" data-copy="run-refs">Copy references</button>
+  </details>
+  <p class="small" style="margin:10px 0 0"><a href="/methods">Full protocol of both engines →</a></p>
+</div>
+{% endif %}
+
 {% if 'final_solute.pdb' in files %}
 <h3>Structure</h3>
 <div id="viewer"></div>

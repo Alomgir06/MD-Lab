@@ -155,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "7.8"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "7.9"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -960,7 +960,7 @@ def contact_alias():
 
 # Pages search engines should index. Everything under /jobs, /s, /admin and the
 # account pages is private, so robots.txt keeps crawlers out of them.
-PUBLIC_PAGES = ["/", "/help", "/help/bn", "/samples", "/pricing", "/about", "/publications",
+PUBLIC_PAGES = ["/", "/help", "/help/bn", "/methods", "/samples", "/pricing", "/about", "/publications",
                 "/institutions", "/support", "/status", "/security",
                 "/terms", "/privacy", "/refund-policy"]
 templates.env.globals["public_pages"] = PUBLIC_PAGES
@@ -1009,6 +1009,619 @@ CITATION["bibtex"] = (
     "}")
 templates.env.globals["citation"] = CITATION
 templates.env.globals["policy_updated"] = "22 December 2026"  # change when the Terms, Privacy or Refund text changes
+
+
+# ----------------------------------------------------------------------------
+# Methods: the exact protocol behind every run, written out for papers.
+#
+# Every value below mirrors the worker code: worker/pipeline.py (OpenMM), worker/pipeline_gromacs.py
+# (GROMACS) and worker/modal_worker.py (the software in the GPU images). tests/test_methods.py reads
+# those files and fails if a number here no longer matches them, so the page cannot drift away from
+# what really runs. "default" rows are values MD Lab's code leaves to the engine; they were read from
+# OpenMM 8.6.1 itself, or are the documented GROMACS and gmx_MMPBSA defaults.
+# ----------------------------------------------------------------------------
+REFS = {
+    "mdlab": CITATION["apa"],
+    "openmm": "Eastman, P., et al. (2024). OpenMM 8: Molecular dynamics simulation with machine learning potentials. "
+              "J. Phys. Chem. B, 128(1), 109–116. https://doi.org/10.1021/acs.jpcb.3c06662",
+    "gromacs": "Abraham, M. J., et al. (2015). GROMACS: High performance molecular simulations through multi-level "
+               "parallelism from laptops to supercomputers. SoftwareX, 1–2, 19–25. "
+               "https://doi.org/10.1016/j.softx.2015.06.001",
+    "ff14sb": "Maier, J. A., et al. (2015). ff14SB: Improving the accuracy of protein side chain and backbone parameters "
+              "from ff99SB. J. Chem. Theory Comput., 11(8), 3696–3713. https://doi.org/10.1021/acs.jctc.5b00255",
+    "ff19sb": "Tian, C., et al. (2020). ff19SB: Amino-acid-specific protein backbone parameters trained against quantum "
+              "mechanics energy surfaces in solution. J. Chem. Theory Comput., 16(1), 528–552. "
+              "https://doi.org/10.1021/acs.jctc.9b00591",
+    "charmm36": "Huang, J., & MacKerell, A. D., Jr. (2013). CHARMM36 all-atom additive protein force field: Validation "
+                "based on comparison to NMR data. J. Comput. Chem., 34(25), 2135–2145. https://doi.org/10.1002/jcc.23354",
+    "ildn": "Lindorff-Larsen, K., et al. (2010). Improved side-chain torsion potentials for the Amber ff99SB protein "
+            "force field. Proteins, 78(8), 1950–1958. https://doi.org/10.1002/prot.22711",
+    "amber03": "Duan, Y., et al. (2003). A point-charge force field for molecular mechanics simulations of proteins based "
+               "on condensed-phase quantum mechanical calculations. J. Comput. Chem., 24(16), 1999–2012. "
+               "https://doi.org/10.1002/jcc.10349",
+    "charmm22": "MacKerell, A. D., Jr., et al. (1998). All-atom empirical potential for molecular modeling and dynamics "
+                "studies of proteins. J. Phys. Chem. B, 102(18), 3586–3616. https://doi.org/10.1021/jp973084f",
+    "cmap": "MacKerell, A. D., Jr., Feig, M., & Brooks, C. L., III. (2004). Extending the treatment of backbone energetics "
+            "in protein force fields. J. Comput. Chem., 25(11), 1400–1415. https://doi.org/10.1002/jcc.20065",
+    "oplsaa": "Kaminski, G. A., et al. (2001). Evaluation and reparametrization of the OPLS-AA force field for proteins "
+              "via comparison with accurate quantum chemical calculations on peptides. J. Phys. Chem. B, 105(28), "
+              "6474–6487. https://doi.org/10.1021/jp003919d",
+    "tip3p": "Jorgensen, W. L., et al. (1983). Comparison of simple potential functions for simulating liquid water. "
+             "J. Chem. Phys., 79(2), 926–935. https://doi.org/10.1063/1.445869",
+    "spce": "Berendsen, H. J. C., Grigera, J. R., & Straatsma, T. P. (1987). The missing term in effective pair "
+            "potentials. J. Phys. Chem., 91(24), 6269–6271. https://doi.org/10.1021/j100308a038",
+    "opc": "Izadi, S., Anandakrishnan, R., & Onufriev, A. V. (2014). Building water models: A different approach. "
+           "J. Phys. Chem. Lett., 5(21), 3863–3871. https://doi.org/10.1021/jz501780a",
+    "tip3pfb": "Wang, L.-P., Martinez, T. J., & Pande, V. S. (2014). Building force fields: An automatic, systematic, and "
+               "reproducible approach. J. Phys. Chem. Lett., 5(11), 1885–1891. https://doi.org/10.1021/jz500737m",
+    "sage": "Boothroyd, S., et al. (2023). Development and benchmarking of Open Force Field 2.0.0: The Sage small "
+            "molecule force field. J. Chem. Theory Comput., 19(11), 3251–3275. https://doi.org/10.1021/acs.jctc.3c00039",
+    "gaff": "Wang, J., Wolf, R. M., Caldwell, J. W., Kollman, P. A., & Case, D. A. (2004). Development and testing of a "
+            "general Amber force field. J. Comput. Chem., 25(9), 1157–1174. https://doi.org/10.1002/jcc.20035",
+    "am1bcc": "Jakalian, A., Jack, D. B., & Bayly, C. I. (2002). Fast, efficient generation of high-quality atomic "
+              "charges. AM1-BCC model: II. Parameterization and validation. J. Comput. Chem., 23(16), 1623–1641. "
+              "https://doi.org/10.1002/jcc.10128",
+    "acpype": "Sousa da Silva, A. W., & Vranken, W. F. (2012). ACPYPE - AnteChamber PYthon Parser interfacE. "
+              "BMC Res. Notes, 5, 367. https://doi.org/10.1186/1756-0500-5-367",
+    "ambertools": "Case, D. A., et al. (2023). AmberTools. J. Chem. Inf. Model., 63(20), 6183–6191. "
+                  "https://doi.org/10.1021/acs.jcim.3c01153",
+    "pme": "Essmann, U., et al. (1995). A smooth particle mesh Ewald method. J. Chem. Phys., 103(19), 8577–8593. "
+           "https://doi.org/10.1063/1.470117",
+    "langevin": "Zhang, Z., Liu, X., Yan, K., Tuckerman, M. E., & Liu, J. (2019). Unified efficient thermostat scheme for "
+                "the canonical ensemble with holonomic or isokinetic constraints via molecular dynamics. J. Phys. Chem. A, "
+                "123(28), 6056–6079. https://doi.org/10.1021/acs.jpca.9b02771",
+    "mcbaro": "Åqvist, J., Wennerström, P., Nervall, M., Bjelic, S., & Brandsdal, B. O. (2004). Molecular dynamics "
+              "simulations of water and biomolecules with a Monte Carlo constant pressure algorithm. Chem. Phys. Lett., "
+              "384(4–6), 288–294. https://doi.org/10.1016/j.cplett.2003.12.039",
+    "vrescale": "Bussi, G., Donadio, D., & Parrinello, M. (2007). Canonical sampling through velocity rescaling. "
+                "J. Chem. Phys., 126(1), 014101. https://doi.org/10.1063/1.2408420",
+    "crescale": "Bernetti, M., & Bussi, G. (2020). Pressure control using stochastic cell rescaling. J. Chem. Phys., "
+                "153(11), 114107. https://doi.org/10.1063/5.0020514",
+    "lincs": "Hess, B., Bekker, H., Berendsen, H. J. C., & Fraaije, J. G. E. M. (1997). LINCS: A linear constraint solver "
+             "for molecular simulations. J. Comput. Chem., 18(12), 1463–1472. "
+             "https://doi.org/10.1002/(SICI)1096-987X(199709)18:12<1463::AID-JCC4>3.0.CO;2-H",
+    "hmr": "Hopkins, C. W., Le Grand, S., Walker, R. C., & Roitberg, A. E. (2015). Long-time-step molecular dynamics "
+           "through hydrogen mass repartitioning. J. Chem. Theory Comput., 11(4), 1864–1874. "
+           "https://doi.org/10.1021/ct5010406",
+    "gbn2": "Nguyen, H., Roe, D. R., & Simmerling, C. (2013). Improved generalized Born solvent model parameters for "
+            "protein simulations. J. Chem. Theory Comput., 9(4), 2020–2034. https://doi.org/10.1021/ct3010485",
+    "obc": "Onufriev, A., Bashford, D., & Case, D. A. (2004). Exploring protein native states and large-scale "
+           "conformational changes with a modified generalized Born model. Proteins, 55(2), 383–394. "
+           "https://doi.org/10.1002/prot.20033",
+    "gmxmmpbsa": "Valdés-Tresanco, M. S., Valdés-Tresanco, M. E., Valiente, P. A., & Moreno, E. (2021). gmx_MMPBSA: "
+                 "A new tool to perform end-state free energy calculations with GROMACS. J. Chem. Theory Comput., "
+                 "17(10), 6281–6291. https://doi.org/10.1021/acs.jctc.1c00645",
+    "mmpbsapy": "Miller, B. R., III, et al. (2012). MMPBSA.py: An efficient program for end-state free energy "
+                "calculations. J. Chem. Theory Comput., 8(9), 3314–3321. https://doi.org/10.1021/ct300418h",
+    "mdtraj": "McGibbon, R. T., et al. (2015). MDTraj: A modern open library for the analysis of molecular dynamics "
+              "trajectories. Biophys. J., 109(8), 1528–1532. https://doi.org/10.1016/j.bpj.2015.08.015",
+    "dssp": "Kabsch, W., & Sander, C. (1983). Dictionary of protein secondary structure: Pattern recognition of "
+            "hydrogen-bonded and geometrical features. Biopolymers, 22(12), 2577–2637. "
+            "https://doi.org/10.1002/bip.360221211",
+    "shrake": "Shrake, A., & Rupley, J. A. (1973). Environment and exposure to solvent of protein atoms. Lysozyme and "
+              "insulin. J. Mol. Biol., 79(2), 351–371. https://doi.org/10.1016/0022-2836(73)90011-9",
+    "wernet": "Wernet, Ph., et al. (2004). The structure of the first coordination shell in liquid water. Science, "
+              "304(5673), 995–999. https://doi.org/10.1126/science.1096205",
+    "numpy": "Harris, C. R., et al. (2020). Array programming with NumPy. Nature, 585(7825), 357–362. "
+             "https://doi.org/10.1038/s41586-020-2649-2",
+    "scipy": "Virtanen, P., et al. (2020). SciPy 1.0: Fundamental algorithms for scientific computing in Python. "
+             "Nat. Methods, 17(3), 261–272. https://doi.org/10.1038/s41592-019-0686-2",
+    "matplotlib": "Hunter, J. D. (2007). Matplotlib: A 2D graphics environment. Comput. Sci. Eng., 9(3), 90–95. "
+                  "https://doi.org/10.1109/MCSE.2007.55",
+}
+# Software without a journal article: name it with its version and web page.
+REF_NOTES = {
+    "pdbfixer": "PDBFixer (part of the OpenMM project): https://github.com/openmm/pdbfixer",
+    "openmmforcefields": "openmmforcefields (OpenMM template generators for GAFF and OpenFF): "
+                         "https://github.com/openmm/openmmforcefields",
+    "rdkit": "RDKit: Open-source cheminformatics. https://www.rdkit.org",
+}
+
+OMM_FF = {"amber14": ("AMBER ff14SB", ["ff14sb"]), "amber19": ("AMBER ff19SB", ["ff19sb"]),
+          "charmm36": ("CHARMM36", ["charmm36"])}
+GMX_FF = {"amber99sb-ildn": ("AMBER99SB-ILDN", ["ildn"]), "charmm27": ("CHARMM27 (CHARMM22 with CMAP)", ["charmm22", "cmap"]),
+          "amber03": ("AMBER03", ["amber03"]), "oplsaa": ("OPLS-AA/L", ["oplsaa"])}
+WATER_NAMES = {"tip3p": ("TIP3P", ["tip3p"]), "tip3pfb": ("TIP3P-FB", ["tip3pfb"]), "opc": ("OPC", ["opc"]),
+               "spce": ("SPC/E", ["spce"]), "tip4p": ("TIP4P", ["tip3p"])}  # TIP4P is in the same 1983 paper
+OMM_LIGAND_FF = {"openff-2.1.0": ("OpenFF 2.1.0 (Sage)", ["sage", "am1bcc"]), "gaff-2.11": ("GAFF 2.11", ["gaff", "am1bcc"])}
+
+# What a run can't change, per engine. Kept here once, used by the page, the per-run text and the tests.
+OMM_FIXED = {"cutoff_nm": 1.0, "ewald_tol": 0.0005, "friction_ps": 1.0, "baro_every": 25, "restraint_k": 10.0,
+             "taper": (100, 50, 10, 0), "hmr_amu": 3.0, "min_tol": 10, "max_gaps": 10, "mmgbsa_frames": 100,
+             "constraint_tol": 1e-5}
+GMX_FIXED = {"rc_nm": 1.0, "nstlist": 20, "tau_t": 0.1, "tau_p": 2.0, "compress": 4.5e-5, "emtol": 1000.0,
+             "emstep": 0.01, "posre_k": 1000, "hmr_factor": 3, "igb": 5, "mmpbsa_frames": 100, "decomp_A": 6}
+
+# Software in the GPU images (worker/modal_worker.py). "pinned" = fixed by the image recipe.
+SOFTWARE = [
+    # (tool, OpenMM image, GROMACS image, what it does)
+    ("OpenMM", "8.6.1", "8.6.1 (preparation only)", "MD engine (OpenMM runs); PDBFixer and topology handling"),
+    ("GROMACS", "", "2025.2, CUDA build (pinned)", "MD engine (GROMACS runs)"),
+    ("gmx_MMPBSA", "", "1.7.1 (pinned)", "MM-GBSA and per-residue decomposition (GROMACS runs)"),
+    ("AmberTools", "not pinned", "≥ 24.8, < 27 (pinned range)", "AM1-BCC charges (antechamber/sqm), GAFF2"),
+    ("ACPYPE", "", "not pinned", "GAFF2 ligand topology for GROMACS"),
+    ("openmmforcefields", "not pinned", "", "GAFF and OpenFF ligand templates for OpenMM"),
+    ("OpenFF Toolkit", "not pinned", "", "Reads the ligand, assigns OpenFF parameters"),
+    ("PDBFixer", "not pinned", "not pinned", "Cleans the protein: gaps, missing atoms, hydrogens"),
+    ("RDKit", "not pinned", "not pinned", "Converts ligand files, bond orders and charges"),
+    ("MDTraj", "not pinned", "not pinned", "Trajectory analysis (RMSD, RMSF, Rg, SASA, H-bonds, DSSP)"),
+    ("NumPy, SciPy, Matplotlib", "not pinned", "not pinned", "PCA, clustering, free energy landscapes, figures"),
+    ("Python", "3.11 (pinned)", "3.12 (pinned)", "Runs the pipeline"),
+    ("CUDA", "12 (pinned)", "12.6 (pinned)", "GPU runtime; NVIDIA T4 on Modal by default"),
+]
+# Package names as conda/pip know them, for the versions a worker records in summary.json.
+VERSION_KEYS = [("OpenMM", "openmm"), ("GROMACS", "gromacs"), ("gmx_MMPBSA", "gmx_mmpbsa"), ("AmberTools", "ambertools"),
+                ("ACPYPE", "acpype"), ("openmmforcefields", "openmmforcefields"), ("OpenFF Toolkit", "openff-toolkit"),
+                ("PDBFixer", "pdbfixer"), ("RDKit", "rdkit"), ("MDTraj", "mdtraj"), ("NumPy", "numpy"),
+                ("SciPy", "scipy"), ("Matplotlib", "matplotlib"), ("Python", "python"), ("CUDA", "cuda-version"),
+                ("GPU", "gpu")]
+
+
+def _f(v, nd=None):
+    """Numbers for prose: 300.0 -> 300, 0.15 -> 0.15, 0.1/2 -> 0.05."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    if nd is not None:
+        x = round(x, nd)
+    return f"{x:g}"
+
+
+def _nm(v):
+    """Lengths in nm with at least one decimal, as papers write them: 1 -> 1.0, 1.25 -> 1.25."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    return f"{x:.1f}" if abs(x * 10 - round(x * 10)) < 1e-9 else f"{x:g}"
+
+
+def mmgbsa_frames_used(engine: str, n_frames: int) -> int:
+    """How many frames the binding-energy step reads, exactly as each pipeline picks them."""
+    if n_frames <= 0:
+        return 0
+    if engine == "gromacs":  # gmx_MMPBSA startframe 1, endframe n, interval n // 100
+        step = max(1, n_frames // GMX_FIXED["mmpbsa_frames"])
+        return len(range(1, n_frames + 1, step))
+    step = max(1, n_frames // OMM_FIXED["mmgbsa_frames"])  # traj[::n // 100]
+    return len(range(0, n_frames, step))
+
+
+def methods_settings(engine: str):
+    """The protocol as a table for the Methods page: [(stage, [(setting, value, source)])].
+    source: 'fixed' (set in MD Lab's code), 'choice' (on the submit form, default shown) or
+    'default' (left to the engine's own default by MD Lab's code)."""
+    o, g = OMM_FIXED, GMX_FIXED
+    if engine == "openmm":
+        return [
+            ("Structure preparation", [
+                ("Protein clean-up", "PDBFixer: heterogens and crystal waters removed, non-standard residues replaced, "
+                                     "missing heavy atoms added", "fixed"),
+                ("Missing residues", f"Internal gaps of up to {o['max_gaps']} residues rebuilt; missing termini are not built", "fixed"),
+                ("Protonation", "Hydrogens added by PDBFixer at the chosen pH (default 7.0), or the file's own hydrogens kept", "choice"),
+                ("Ligand input", "Converted to SDF with all hydrogens by RDKit; a SMILES, if given, sets bond orders and charge", "fixed"),
+            ]),
+            ("Force field and solvent", [
+                ("Protein force field", "AMBER ff14SB (default), AMBER ff19SB or CHARMM36", "choice"),
+                ("Water model", "TIP3P (default), TIP3P-FB, OPC or SPC/E with AMBER; CHARMM TIP3P or SPC/E with CHARMM36", "choice"),
+                ("Ligand force field", "OpenFF 2.1.0 Sage (default) or GAFF 2.11, AM1-BCC charges, via openmmforcefields", "choice"),
+                ("Box", "Cubic, 1.0 nm padding by default (0.6–2.0 nm)", "choice"),
+                ("Ions", "Na⁺/Cl⁻: neutralized, then 0.15 M NaCl by default (0–1 M)", "choice"),
+            ]),
+            ("Nonbonded interactions and constraints", [
+                ("Electrostatics", f"Particle-mesh Ewald, {_nm(o['cutoff_nm'])} nm real-space cutoff", "fixed"),
+                ("Ewald error tolerance", "5 × 10⁻⁴", "default"),
+                ("Van der Waals", f"{_nm(o['cutoff_nm'])} nm cutoff, no switching function", "fixed"),
+                ("Dispersion correction", "On with the AMBER force fields, off with CHARMM36 (set by the force field files)", "default"),
+                ("Constraints", "Bonds to hydrogen constrained, rigid water; constraint tolerance 10⁻⁵", "fixed"),
+                ("Time step", f"2 fs (default), or 4 fs with hydrogen mass repartitioning (H mass {_f(o['hmr_amu'])} amu)", "choice"),
+            ]),
+            ("Minimization", [
+                ("Algorithm", "L-BFGS (OpenMM minimizeEnergy)", "fixed"),
+                ("Steps and tolerance", f"Up to 5000 steps (default, 100–50,000); converged at {o['min_tol']} kJ mol⁻¹ nm⁻¹", "choice"),
+            ]),
+            ("Equilibration", [
+                ("Length", "0.2 ns by default (0.01–5 ns): first half NVT, second half NPT", "choice"),
+                ("Restraints", f"Harmonic, {_f(o['restraint_k'])} kcal mol⁻¹ Å⁻² on protein and ligand heavy atoms", "fixed"),
+                ("NVT", "Velocities drawn at the target temperature with the run's seed; barostat off; restraints on", "fixed"),
+                ("NPT", "Barostat on; restraints lowered in four equal parts: " +
+                        ", ".join(f"{x}%" for x in o["taper"]), "fixed"),
+            ]),
+            ("Production", [
+                ("Ensemble", "NPT, unrestrained; 300 K and 1 bar by default", "choice"),
+                ("Thermostat", f"Langevin middle integrator, friction {_f(o['friction_ps'])} ps⁻¹", "fixed"),
+                ("Barostat", f"Monte Carlo, isotropic, a volume move every {o['baro_every']} steps", "fixed"),
+                ("Length and output", "Your length (10 ns default form value, site limit applies); solute frames every 10 ps "
+                                      "by default to XTC; energies, temperature, volume and density logged", "choice"),
+                ("Random seed", "Your seed, or a random one recorded with the run; used for velocities and the integrator", "choice"),
+                ("Precision", "Mixed precision on the CUDA platform", "fixed"),
+            ]),
+            ("Binding energy (complexes)", [
+                ("Method", "Single-trajectory MM-GBSA, ΔG = E(complex) − E(receptor) − E(ligand), no entropy term", "fixed"),
+                ("Solvent model", "OpenMM GBn2 (implicit/gbn2.xml), no cutoff, with ACE nonpolar term", "fixed"),
+                ("Dielectrics and salt", "Solute 1, solvent 78.5, no salt screening", "default"),
+                ("Frames", f"About {o['mmgbsa_frames']} evenly spaced frames (every ⌊N/{o['mmgbsa_frames']}⌋th)", "fixed"),
+                ("Force fields", "AMBER force fields only; skipped with CHARMM36", "fixed"),
+                ("Per-residue energies", "Coulomb + Lennard-Jones between each residue and the ligand (gas phase), "
+                                         "averaged over the frames", "fixed"),
+            ]),
+        ]
+    return [
+        ("Structure preparation", [
+            ("Protein clean-up", f"PDBFixer: heterogens and waters removed, gaps of up to {o['max_gaps']} residues "
+                                 "and missing heavy atoms rebuilt", "fixed"),
+            ("Topology", "gmx pdb2gmx with -ignh: hydrogens rebuilt by GROMACS, so the file's own hydrogens and the pH "
+                         "setting are not used; histidine states chosen by pdb2gmx", "fixed"),
+            ("Ligand", "GAFF2 with AM1-BCC charges from ACPYPE (AmberTools); net charge read from the ligand file", "fixed"),
+        ]),
+        ("Force field and solvent", [
+            ("Protein force field", "AMBER99SB-ILDN (default), CHARMM27, AMBER03 or OPLS-AA/L (complexes: AMBER only)", "choice"),
+            ("Water model", "TIP3P (default), SPC/E or TIP4P (depending on the force field)", "choice"),
+            ("Box", "Rhombic dodecahedron (editconf -bt dodecahedron), 1.0 nm padding by default", "choice"),
+            ("Ions", "genion -neutral -conc: Na⁺/Cl⁻, 0.15 M by default", "choice"),
+        ]),
+        ("Nonbonded interactions and constraints", [
+            ("Cut-off scheme", f"Verlet, neighbour list every {g['nstlist']} steps", "fixed"),
+            ("Electrostatics", f"PME, rcoulomb = {_nm(g['rc_nm'])} nm", "fixed"),
+            ("Van der Waals", f"rvdw = {_nm(g['rc_nm'])} nm, DispCorr = EnerPres", "fixed"),
+            ("Constraints", "h-bonds, LINCS", "fixed"),
+            ("Time step", f"2 fs (default), or 4 fs with mass-repartition-factor = {g['hmr_factor']}", "choice"),
+        ]),
+        ("Minimization", [
+            ("Algorithm", f"Steepest descent, emtol = {_f(g['emtol'])} kJ mol⁻¹ nm⁻¹, emstep = {_f(g['emstep'])} nm", "fixed"),
+            ("Steps", "Up to 5000 (default, 100–50,000)", "choice"),
+        ]),
+        ("Equilibration", [
+            ("Length", "0.2 ns by default: first half NVT, second half NPT", "choice"),
+            ("Restraints", f"Position restraints (define = -DPOSRES) on heavy atoms, {g['posre_k']} kJ mol⁻¹ nm⁻² "
+                           "(protein: pdb2gmx default; ligand: set by MD Lab)", "default"),
+            ("NVT", f"V-rescale thermostat, τT = {_f(g['tau_t'])} ps, one coupling group; velocities generated at "
+                    "the target temperature with gen-seed = the run's seed", "fixed"),
+            ("NPT", f"C-rescale barostat, isotropic, τP = {_f(g['tau_p'])} ps, compressibility "
+                    "4.5 × 10⁻⁵ bar⁻¹, refcoord-scaling = com", "fixed"),
+        ]),
+        ("Production", [
+            ("Ensemble", "NPT, unrestrained; V-rescale and C-rescale as above; 300 K and 1 bar by default", "choice"),
+            ("Output", "Protein and ligand frames every 10 ps by default (compressed-x-grps = Solute)", "choice"),
+            ("Random seed", "gen-seed for the first velocities; the thermostat's own ld-seed is left at -1 (random)", "default"),
+            ("Hardware", "mdrun on the GPU (non-bonded, PME, bonded and update), falling back to GROMACS' own choice", "fixed"),
+        ]),
+        ("Binding energy (complexes)", [
+            ("Program", "gmx_MMPBSA, single-trajectory, no entropy term", "fixed"),
+            ("Solvent model", f"Generalized Born, igb = {g['igb']} (OBC II), saltcon = the run's ion concentration", "fixed"),
+            ("Dielectrics, nonpolar term", "gmx_MMPBSA defaults (internal 1, external 78.5; default surface tension)", "default"),
+            ("Frames", f"About {g['mmpbsa_frames']} evenly spaced frames (interval ⌊N/{g['mmpbsa_frames']}⌋)", "fixed"),
+            ("Per-residue decomposition", f"idecomp = 2, residues within {g['decomp_A']} Å of the ligand", "fixed"),
+        ]),
+    ]
+
+
+ANALYSIS_ROWS = [
+    ("Fitting", "Every frame fitted on the protein backbone of the first production frame (MDTraj)"),
+    ("RMSD, RMSF, Rg", "Backbone RMSD to the first production frame, Cα RMSF, radius of gyration of the protein"),
+    ("SASA", "Shrake–Rupley algorithm, per residue, summed (up to 250 frames)"),
+    ("Hydrogen bonds", "Wernet–Nilsson criterion (MDTraj)"),
+    ("Secondary structure", "DSSP, simplified three-state assignment (MDTraj)"),
+    ("Convergence", "Block-averaged standard error, first and second half means, RMSD drift per ns"),
+    ("PCA and DCCM", "Cα coordinates after fitting; free energy landscape ΔG = −kT ln P at 300 K"),
+    ("Clustering", "Average-linkage hierarchical clustering on pairwise backbone RMSD (up to 300 frames), "
+                   "cutoff 0.6 × median RMSD, at least 1 Å"),
+    ("Contacts", "Cα–Cα pairs closer than 8 Å"),
+    ("Ligand", "Heavy-atom RMSD after fitting the protein, minimum distance, residues within 4 Å, hydrogen bonds, "
+               "hydrophobic (C–C < 4 Å), ionic (< 4 Å) and π-stacking (ring centroids < 5.5 Å) contacts"),
+]
+
+
+def _ph(x):
+    return f"[{x}]"
+
+
+def methods_for_run(engine: str, system_type: str, params: dict | None = None, summary: dict | None = None,
+                    log_text: str = "", job_id: str = ""):
+    """The methods paragraph, the settings and the references for one run.
+
+    With no params (the Methods page), the values a user chooses appear as [placeholders] and
+    the rest are MD Lab's defaults. With a finished run, every number is the run's own: params
+    from the job, seed and versions from its summary.json, ligand charge from its log."""
+    template = params is None
+    p = params or {}
+    s = summary or {}
+    sp = s.get("params") if isinstance(s.get("params"), dict) else {}
+    ligand = system_type == "protein_ligand"
+    gmx = engine == "gromacs"
+
+    def val(key, default=None):
+        v = p.get(key, sp.get(key, default))
+        return default if v in (None, "") else v
+
+    def choice(key, label, fmt=_f):
+        if template:
+            return _ph(label)
+        v = val(key)
+        return fmt(v) if v is not None else _ph(label)
+
+    versions = s.get("versions") if isinstance(s.get("versions"), dict) else {}
+    vrec = {}
+    for name, key in VERSION_KEYS:
+        if versions.get(key):
+            vrec[name] = str(versions[key])
+    if s.get("openmm") and "OpenMM" not in vrec:
+        vrec["OpenMM"] = str(s["openmm"])
+    if s.get("gromacs") and "GROMACS" not in vrec:
+        vrec["GROMACS"] = re.sub(r"-conda_forge$", "", str(s["gromacs"]))
+    if gmx and "gmx_MMPBSA" not in vrec and ligand:
+        vrec.setdefault("gmx_MMPBSA", "1.7.1")  # pinned in the GROMACS image
+
+    def ver(name, fallback=""):
+        if name in vrec:
+            return f" {vrec[name]}"
+        if template:
+            return {"OpenMM": " 8.6.1", "GROMACS": " 2025.2", "gmx_MMPBSA": " 1.7.1"}.get(name, fallback)
+        return fallback
+
+    refs = ["mdlab", "gromacs" if gmx else "openmm"]
+    notes = []
+    T, P = choice("temperature_K", "temperature"), choice("pressure_bar", "pressure")
+    pad, ion = choice("padding_nm", "padding", _nm), choice("ionic_strength_M", "salt concentration")
+    dt_v = None if template else float(val("timestep_fs", 2.0))
+    dt = _ph("time step") if template else _f(dt_v)
+    hmr = (not template) and dt_v > 2.5
+    eq = None if template else float(val("equil_ns", 0.2))
+    half = _ph("half the equilibration time") if template else _f(eq / 2, 4)
+    prod = choice("prod_ns", "production length")
+    save = choice("save_ps", "save interval")
+    min_steps = choice("min_steps", "max steps", lambda v: f"{int(float(v)):,}")
+    seed_v = s.get("seed") or (None if template else val("seed"))
+    seed = _ph("seed") if template or not seed_v else str(seed_v)
+    atoms = s.get("atoms_total")
+    m = re.search(r"net charge ([+-]?\d+)", log_text or "") or re.search(r"formal charge ([+-]?\d+)", log_text or "")
+    charge = None if template or not m else int(m.group(1))
+    q_txt = _ph("ligand net charge") if charge is None else ("0" if charge == 0 else f"{charge:+d}".replace("-", "−"))
+    n_frames = int(s.get("frames") or 0)
+
+    ff_key = val("forcefield", "amber99sb-ildn" if gmx else "amber14")
+    w_key = val("water", "tip3p")
+    if gmx:
+        ffname, ffrefs = GMX_FF.get(ff_key, (str(ff_key), []))
+    else:
+        ffname, ffrefs = OMM_FF.get(ff_key, (str(ff_key), []))
+    wname, wrefs = WATER_NAMES.get(w_key, (str(w_key).upper(), []))
+    if not gmx and ff_key == "charmm36" and w_key == "tip3p":
+        wname = "CHARMM-modified TIP3P"
+    if template:
+        ffname, wname, ffrefs, wrefs = _ph("protein force field"), _ph("water model"), [], []
+    refs += ffrefs + wrefs
+
+    gpu = vrec.get("GPU")
+    hw = f"an NVIDIA {gpu} GPU" if gpu else "an NVIDIA GPU"
+    paras = []
+    if not gmx:
+        o = OMM_FIXED
+        prot = val("protonation", "ph")
+        if template:
+            prot_txt = f"hydrogens were added at pH {_ph('pH')}"
+        elif prot == "keep" and "Keeping the" in (log_text or ""):
+            prot_txt = "the hydrogens already present in the input file were kept"
+        elif prot == "keep":
+            prot_txt = f"the input file had no hydrogens, so they were added at pH {float(val('ph', 7.0)):.1f}"
+        else:
+            prot_txt = f"hydrogens were added at pH {float(val('ph', 7.0)):.1f}"
+        ligff_key = val("ligand_ff", "openff-2.1.0")
+        ligname, ligrefs = OMM_LIGAND_FF.get(ligff_key, (str(ligff_key), []))
+        if template:
+            ligname, ligrefs = _ph("OpenFF 2.1.0 (Sage) or GAFF 2.11"), ["sage", "gaff", "am1bcc"]
+        disp = "" if (not template and ff_key == "charmm36") else " and a long-range dispersion correction"
+        if template:
+            disp = " (with a long-range dispersion correction for the AMBER force fields)"
+        t = (f"Molecular dynamics simulations were set up and run on MD Lab (https://www.mdlabbd.com; Hossain, 2026) "
+             f"with OpenMM{ver('OpenMM')} (Eastman et al., 2024) on {hw} (CUDA platform, mixed precision). "
+             f"The protein structure was prepared with PDBFixer: heterogens and crystallographic waters were removed, "
+             f"non-standard residues were replaced, missing heavy atoms and internal gaps of up to {o['max_gaps']} "
+             f"residues were rebuilt, and {prot_txt}. The protein was described with the {ffname} force field")
+        if ligand:
+            t += (f" and the ligand with {ligname} using AM1-BCC partial charges (openmmforcefields); the ligand's "
+                  f"net charge was {q_txt}")
+            refs += ligrefs
+        t += (f". The {'complex' if ligand else 'protein'} was solvated in a cubic box of {wname} water with {pad} nm "
+              f"padding, neutralized with Na⁺/Cl⁻ and brought to {ion} M NaCl"
+              f"{f', giving {atoms:,} atoms' if atoms else ''}. Long-range electrostatics were computed with "
+              f"particle-mesh Ewald (Essmann et al., 1995; error tolerance 5 × 10⁻⁴) with a {_nm(o['cutoff_nm'])} nm "
+              f"real-space and Lennard-Jones cutoff{disp}. Bonds involving hydrogen were constrained and water was kept "
+              f"rigid, allowing a {dt} fs time step")
+        refs.append("pme")
+        if template:
+            t += f" (at 4 fs, hydrogen masses are repartitioned to {_f(o['hmr_amu'])} amu; Hopkins et al., 2015)"
+            refs.append("hmr")
+        elif hmr:
+            t += f" with hydrogen masses repartitioned to {_f(o['hmr_amu'])} amu (Hopkins et al., 2015)"
+            refs.append("hmr")
+        t += (f". After energy minimization (L-BFGS, at most {min_steps} steps, tolerance {o['min_tol']} kJ mol⁻¹ nm⁻¹), "
+              f"the system was equilibrated for {half} ns in the NVT ensemble and {half} ns in the NPT ensemble with "
+              f"harmonic restraints of {_f(o['restraint_k'])} kcal mol⁻¹ Å⁻² on solute heavy atoms, which were released "
+              f"in four equal stages (100%, 50%, 10% and 0%) during NPT. Production was run for {prod} ns in the NPT "
+              f"ensemble at {T} K and {P} bar with a Langevin middle integrator (friction {_f(o['friction_ps'])} ps⁻¹; "
+              f"Zhang et al., 2019) and a Monte Carlo barostat (a volume move every {o['baro_every']} steps; "
+              f"Åqvist et al., 2004), using random seed {seed}; coordinates were saved every {save} ps.")
+        refs += ["langevin", "mcbaro"]
+        paras.append(t)
+        if ligand:
+            mm_ok = template or ff_key in ("amber14", "amber19")
+            if mm_ok:
+                nf = _ph("number of") if template or not n_frames else str(mmgbsa_frames_used("openmm", n_frames))
+                paras.append(f"Binding free energies were estimated by single-trajectory MM-GBSA on {nf} evenly spaced "
+                             f"production frames with OpenMM's GBn2 implicit-solvent model (Nguyen et al., 2013; solute "
+                             f"and solvent dielectric constants 1 and 78.5, no salt, ACE nonpolar term), as "
+                             f"ΔG(bind) = E(complex) − E(receptor) − E(ligand), without an entropy term. Per-residue "
+                             f"interaction energies (Coulomb and Lennard-Jones between each residue and the ligand) "
+                             f"were averaged over the same frames." +
+                             (" (MM-GBSA is available with the AMBER force fields only.)" if template else ""))
+                refs.append("gbn2")
+            else:
+                notes.append("MM-GBSA is not computed with CHARMM36, so the paragraph leaves it out.")
+    else:
+        g = GMX_FIXED
+        t = (f"Molecular dynamics simulations were set up and run on MD Lab (https://www.mdlabbd.com; Hossain, 2026) "
+             f"with GROMACS{ver('GROMACS')} (Abraham et al., 2015) on {hw}. Missing heavy atoms and internal gaps of up "
+             f"to {OMM_FIXED['max_gaps']} residues were rebuilt with PDBFixer, and the topology was generated with "
+             f"pdb2gmx using the {ffname} force field and the {wname} water model; hydrogens were rebuilt by pdb2gmx "
+             f"with its default protonation states")
+        if ligand:
+            t += (f". The ligand was parameterized with GAFF2 and AM1-BCC charges using ACPYPE (Sousa da Silva & "
+                  f"Vranken, 2012) and AmberTools (Case et al., 2023), with a net charge of {q_txt}")
+            refs += ["gaff", "am1bcc", "acpype", "ambertools"]
+        t += (f". The {'complex' if ligand else 'protein'} was placed in a rhombic dodecahedron box with {pad} nm "
+              f"padding, solvated, neutralized and brought to {ion} M NaCl"
+              f"{f', giving {atoms:,} atoms' if atoms else ''}. The Verlet cut-off scheme was used with "
+              f"particle-mesh Ewald electrostatics (Essmann et al., 1995) and {_nm(g['rc_nm'])} nm Coulomb and van der "
+              f"Waals cutoffs, with long-range dispersion corrections for energy and pressure. Bonds involving hydrogen "
+              f"were constrained with LINCS (Hess et al., 1997), allowing a {dt} fs time step")
+        refs += ["pme", "lincs"]
+        if template:
+            t += f" (at 4 fs, mass-repartition-factor = {g['hmr_factor']}; Hopkins et al., 2015)"
+            refs.append("hmr")
+        elif hmr:
+            t += f" with hydrogen mass repartitioning (mass-repartition-factor = {g['hmr_factor']}; Hopkins et al., 2015)"
+            refs.append("hmr")
+        t += (f". The system was energy-minimized by steepest descent (at most {min_steps} steps, until the maximum "
+              f"force fell below {_f(g['emtol'])} kJ mol⁻¹ nm⁻¹), then equilibrated for {half} ns in the NVT ensemble "
+              f"with the V-rescale thermostat (τT = {_f(g['tau_t'])} ps; Bussi et al., 2007) and {half} ns in the NPT "
+              f"ensemble with the C-rescale barostat (isotropic, τP = {_f(g['tau_p'])} ps, compressibility "
+              f"4.5 × 10⁻⁵ bar⁻¹; Bernetti & Bussi, 2020), both with position restraints of {g['posre_k']} "
+              f"kJ mol⁻¹ nm⁻² on heavy atoms; initial velocities were generated with seed {seed}. Production was run "
+              f"for {prod} ns in the NPT ensemble at {T} K and {P} bar without restraints, and coordinates were saved "
+              f"every {save} ps.")
+        refs += ["vrescale", "crescale"]
+        paras.append(t)
+        if ligand:
+            nf = _ph("number of") if template or not n_frames else str(mmgbsa_frames_used("gromacs", n_frames))
+            paras.append(f"Binding free energies were estimated with gmx_MMPBSA{ver('gmx_MMPBSA')} (Valdés-Tresanco "
+                         f"et al., 2021; Miller et al., 2012) by single-trajectory MM-GBSA on {nf} evenly spaced "
+                         f"production frames, with the generalized Born model igb = {g['igb']} (Onufriev et al., 2004) "
+                         f"and {ion} M salt, without an entropy term. Per-residue contributions were obtained by "
+                         f"decomposition (idecomp = 2) for residues within {g['decomp_A']} Å of the ligand.")
+            refs += ["gmxmmpbsa", "mmpbsapy", "obc"]
+    paras.append(f"Trajectories were analysed with MDTraj{ver('MDTraj')} (McGibbon et al., 2015), NumPy, SciPy and "
+                 f"Matplotlib after fitting each frame on the protein backbone of the first production frame: backbone "
+                 f"RMSD, Cα RMSF, radius of gyration, solvent-accessible surface area (Shrake & Rupley, 1973), "
+                 f"hydrogen bonds (Wernet–Nilsson criterion; Wernet et al., 2004), secondary structure (DSSP; Kabsch & "
+                 f"Sander, 1983), principal component analysis of Cα coordinates and average-linkage clustering on "
+                 f"pairwise backbone RMSD" + (", together with ligand RMSD, protein–ligand contacts within 4 Å and "
+                                              "protein–ligand hydrogen bonds" if ligand else "") + ".")
+    refs += ["mdtraj", "shrake", "wernet", "dssp", "numpy", "scipy", "matplotlib"]
+    seen, ref_list = set(), []
+    for r in refs:
+        if r in REFS and r not in seen:
+            seen.add(r)
+            ref_list.append(REFS[r])
+    ref_list = [ref_list[0]] + sorted(ref_list[1:])
+    tools = ["pdbfixer", "rdkit"] + (["openmmforcefields"] if ligand and not gmx else [])
+    software_notes = [REF_NOTES[k] for k in tools]
+
+    rows = []
+    if not template:
+        rows = [("Engine", f"{'GROMACS' if gmx else 'OpenMM'}{ver('GROMACS' if gmx else 'OpenMM')}"),
+                ("System", "Protein-ligand complex" if ligand else "Protein in water"),
+                ("Protein force field", ffname), ("Water", wname)]
+        if ligand:
+            rows.append(("Ligand", ("GAFF2 + AM1-BCC (ACPYPE)" if gmx else ligname) + f", net charge {q_txt}"))
+        if gmx:
+            rows.append(("Hydrogens", "Rebuilt by pdb2gmx (-ignh)"))
+        else:
+            rows.append(("Hydrogens", prot_txt[0].upper() + prot_txt[1:]))
+        rows += [("Box", f"{'Rhombic dodecahedron' if gmx else 'Cubic'}, {pad} nm padding, {ion} M NaCl"),
+                 ("Atoms", f"{atoms:,}" if atoms else "not recorded"),
+                 ("Time step", f"{dt} fs" + (" (hydrogen mass repartitioning)" if hmr else "")),
+                 ("Minimization", f"up to {min_steps} steps"),
+                 ("Equilibration", f"{half} ns NVT + {half} ns NPT, restrained"),
+                 ("Production", f"{prod} ns NPT at {T} K, {P} bar; a frame every {save} ps"
+                                + (f" ({n_frames} frames)" if n_frames else "")),
+                 ("Random seed", seed)]
+        if ligand and (gmx or ff_key in ("amber14", "amber19")) and n_frames:
+            rows.append(("MM-GBSA frames", str(mmgbsa_frames_used(engine, n_frames))))
+        if s.get("ns_per_day"):
+            rows.append(("Speed", f"{s['ns_per_day']} ns/day on {s.get('platform') or 'GPU'}"))
+        wanted = (["GROMACS", "PDBFixer"] + (["gmx_MMPBSA", "AmberTools", "ACPYPE"] if ligand else []) if gmx else
+                  ["OpenMM", "PDBFixer"] + (["openmmforcefields", "OpenFF Toolkit", "AmberTools", "RDKit"] if ligand else []))
+        wanted += ["MDTraj", "NumPy", "SciPy", "Matplotlib"]
+        missing = [name for name in wanted if name not in vrec]
+        if missing:
+            notes.append("This run did not record the versions of " + ", ".join(missing) +
+                         ". Runs from the updated worker record them; for this one, see the software table on the "
+                         "Methods page.")
+    text = "\n\n".join(paras)
+    return {"paragraphs": paras, "text": text, "refs": ref_list, "software_notes": software_notes, "rows": rows,
+            "versions": vrec, "notes": notes, "engine": "GROMACS" if gmx else "OpenMM", "ligand": ligand,
+            "job_id": job_id}
+
+
+def methods_txt(job, m) -> str:
+    """methods.txt for one run: the paragraph, the settings, the versions and the references."""
+    line = "=" * 72
+    out = [f"MD Lab: methods for run {job['id']} ({job['name']})",
+           f"Engine: {m['engine']} · finished {str(job['finished_at'] or '')[:16].replace('T', ' ')} UTC", line, "",
+           "METHODS (ready to paste; check it against your own study)", ""]
+    out += [p + "\n" for p in m["paragraphs"]]
+    out += [line, "SETTINGS OF THIS RUN", ""]
+    w = max((len(k) for k, _ in m["rows"]), default=10)
+    out += [f"{k.ljust(w)}  {v}" for k, v in m["rows"]]
+    if m["versions"]:
+        out += ["", line, "SOFTWARE VERSIONS RECORDED BY THE RUN", ""]
+        out += [f"{k.ljust(w)}  {v}" for k, v in m["versions"].items()]
+    for n in m["notes"]:
+        out += ["", "Note: " + n]
+    out += ["", line, "REFERENCES", ""]
+    out += [f"{i}. {r}" for i, r in enumerate(m["refs"], 1)]
+    out += ["", "Software to name with its version: " + "; ".join(m["software_notes"]), "",
+            f"Full protocol: {PUBLIC_URL}/methods", ""]
+    return "\n".join(out)
+
+
+def job_methods(j, summary: dict, files) -> dict | None:
+    """Methods for a finished run, or None while it is still queued or running."""
+    if j["status"] != "done" or not summary:
+        return None
+    log_text = ""
+    if "log.txt" in files:
+        try:
+            log_text = (fget(f"jobs/{j['id']}/results/log.txt") or b"").decode("utf-8", "replace")
+        except Exception:
+            log_text = ""
+    try:
+        params = json.loads(j["params"]) if j["params"] else {}
+    except (TypeError, ValueError):
+        params = {}
+    return methods_for_run(j["engine"] or "openmm", j["system_type"], params, summary, log_text, j["id"])
+
+
+def _ph_mark(text):
+    """Escape, then show [placeholders] of the template paragraph as highlighted blanks."""
+    from markupsafe import Markup, escape
+    return Markup(re.sub(r"\[([^\]]{1,60})\]", r'<mark class="ph">[\1]</mark>', str(escape(text))))
+
+
+def _doi_link(text):
+    """Escape a reference and make its DOI address a link."""
+    from markupsafe import Markup, escape
+    return Markup(re.sub(r"(https://doi\.org/\S+?)(\.?)$", r'<a href="\1" target="_blank" rel="noopener">\1</a>\2',
+                         str(escape(text))))
+
+
+templates.env.filters["ph_mark"] = _ph_mark
+templates.env.filters["doi_link"] = _doi_link
+
+
+METHOD_VARIANTS = [("openmm", "protein", "OpenMM · protein"), ("openmm", "protein_ligand", "OpenMM · protein-ligand"),
+                   ("gromacs", "protein", "GROMACS · protein"), ("gromacs", "protein_ligand", "GROMACS · protein-ligand")]
+
+
+@app.get("/methods", response_class=HTMLResponse)
+def methods_page(request: Request):
+    variants = [dict(engine=e, system=sy, label=lb, key=f"{e}-{sy}", m=methods_for_run(e, sy))
+                for e, sy, lb in METHOD_VARIANTS]
+    return render(request, "methods.html", engines_tables={e: methods_settings(e) for e in ("openmm", "gromacs")},
+                  analysis_rows=ANALYSIS_ROWS, software=SOFTWARE, variants=variants,
+                  all_refs=sorted(v for k, v in REFS.items() if k != "mdlab"), ref_notes=list(REF_NOTES.values()))
 
 
 def site_jsonld() -> str:
@@ -1159,6 +1772,7 @@ def llms_text(full: bool = False) -> str:
         "- Results: an interactive 3D viewer, figures at 300 dpi (PNG, JPG, TIFF, PDF, SVG, EPS), data tables (CSV, TSV, Excel, XVG), structures, the trajectory (XTC), a PDF report and the input files to repeat the run.",
         "- Compare page: plot the same analysis for several runs, with replicate mean and standard deviation, smoothing and publication-ready downloads.",
         "- Share a finished run with a private link.",
+        "- Every finished run has a methods paragraph with its own settings and a methods.txt download.",
         "",
         "## Price",
         "",
@@ -1171,6 +1785,7 @@ def llms_text(full: bool = False) -> str:
         f"- [Home]({u}/): what MD Lab is and how to start",
         f"- [Guide and documentation]({u}/help): how to submit a run, how MD, OpenMM and GROMACS work, and what every analysis means",
         f"- [Bengali guide]({u}/help/bn): the guide in Bengali",
+        f"- [Methods]({u}/methods): every simulation setting of both engines, software versions, a methods paragraph to copy and the references to cite",
         f"- [Sample results]({u}/samples): every figure and table from a real run",
         f"- [Pricing]({u}/pricing): free tier and access packs",
         f"- [About]({u}/about): why MD Lab exists and who built it",
@@ -1782,7 +2397,7 @@ def job_view(j, base: str):
     with db() as c:
         pos = queue_position(c, j)
     structures = [s for s in STRUCTURES if s[0] in files]
-    return dict(job=j, params=json.loads(j["params"]), files=files,
+    return dict(job=j, params=json.loads(j["params"]), files=files, methods=job_methods(j, summary, files),
                 figures=figure_downloads(figures, files), groups=groups, summary=summary, queue_pos=pos,
                 structures=structures, image_formats=IMAGE_FORMATS, data_formats=DATA_FORMATS,
                 base=base, engines=engine_availability())
@@ -1861,6 +2476,26 @@ def results_zip(jid: str) -> bytes:
         for nm in names:
             z.writestr(f"mdlab_{jid}/{nm}", fget(f"jobs/{jid}/results/{nm}") or b"")
     return buf.getvalue()
+
+
+def methods_txt_response(j):
+    files = flist(f"jobs/{j['id']}/results")
+    summary = {}
+    if "summary.json" in files:
+        try:
+            summary = json.loads(fget(f"jobs/{j['id']}/results/summary.json") or b"{}")
+        except Exception:
+            summary = {}
+    m = job_methods(j, summary, files)
+    if not m:
+        raise HTTPException(404)
+    return send_bytes(methods_txt(j, m).encode("utf-8"), f"mdlab_{j['id']}_methods.txt")
+
+
+@app.get("/jobs/{jid}/methods.txt")
+def job_methods_txt(request: Request, jid: str):
+    _, j = get_job(request, jid)
+    return methods_txt_response(j)
 
 
 @app.get("/jobs/{jid}/download")
@@ -2221,6 +2856,11 @@ def shared_file(token: str, fname: str):
     if data is None:
         raise HTTPException(404)
     return send_bytes(data, fname, download=not fname.endswith((".png", ".pdf")))
+
+
+@app.get("/s/{token}/methods.txt")
+def shared_methods_txt(token: str):
+    return methods_txt_response(shared_job(token))
 
 
 @app.get("/s/{token}/download")

@@ -1,0 +1,159 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Simulation methods: force fields, protocol and software versions{% endblock %}{% block description %}The exact molecular dynamics protocol MD Lab runs with OpenMM and GROMACS: force fields, water models, ions and box, minimization, NVT and NPT equilibration, thermostat, barostat, time step, PME cutoffs, MM-GBSA settings and software versions, with a methods paragraph to copy and the references to cite.{% endblock %}
+{% macro src_badge(s) -%}
+<span class="src src-{{ s }}">{{ {'fixed': 'Fixed in MD Lab', 'choice': 'Your choice', 'default': 'Engine default'}[s] }}</span>
+{%- endmacro %}
+{% macro settings_table(stages, prefix) %}
+{% for stage, rows in stages %}
+<h3 id="{{ prefix }}-{{ loop.index }}">{{ stage }}</h3>
+<div class="table-wrap"><table class="ftable mtable">
+  <tr><th>Setting</th><th>Value</th><th>Source</th></tr>
+  {% for name, value, s in rows %}<tr><td>{{ name }}</td><td>{{ value }}</td><td>{{ src_badge(s) }}</td></tr>{% endfor %}
+</table></div>
+{% endfor %}
+{% endmacro %}
+{% block full %}
+<div class="scroll-progress" aria-hidden="true"><span></span></div>
+<section class="page-hero methods-hero">
+  <canvas class="mol-canvas" data-mol data-src="/static/villin-ribbon.json?v={{ asset_v }}" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <span class="eyebrow">Methods</span>
+    <h1>The exact protocol, <span class="grad-text">ready for your paper.</span></h1>
+    <p class="lead">Every setting MD Lab uses with OpenMM and GROMACS in one place: force fields, water, ions and box,
+      minimization, equilibration, thermostat, barostat, time step, cutoffs, MM-GBSA and software versions. The values
+      are taken from the code that runs your simulation, so this page and your run always agree.</p>
+    <div class="hero-links">
+      <a href="#openmm">OpenMM protocol</a><a href="#gromacs">GROMACS protocol</a><a href="#analysis">Analysis</a>
+      <a href="#versions">Software versions</a><a href="#paragraph">Methods paragraph</a><a href="#references">References</a>
+    </div>
+  </div>
+</section>
+
+<main class="wrap docs">
+<aside class="toc" aria-label="On this page">
+  <div class="toc-in">
+  <b>On this page</b>
+  <a href="#reading">1 · How to read this page</a>
+  <a href="#openmm">2 · OpenMM protocol</a>
+  <a href="#gromacs">3 · GROMACS protocol</a>
+  <a href="#analysis">4 · Analysis</a>
+  <a href="#versions">5 · Software versions</a>
+  <a href="#paragraph">6 · Methods paragraph</a>
+  <a href="#references">7 · References to cite</a>
+  <a href="#your-run">8 · Methods for your own run</a>
+  </div>
+</aside>
+
+<article class="doc">
+
+<section id="reading" class="doc-sec">
+  <div class="kicker">1 · Start here</div>
+  <h2>How to read this page</h2>
+  <p>Each setting carries a label that says where its value comes from, so you know which numbers to check against
+    your own run.</p>
+  <ul class="kv">
+    <li><span>{{ src_badge('fixed') }}</span>Set in MD Lab's pipeline code. Every run uses this value.</li>
+    <li><span>{{ src_badge('choice') }}</span>You pick it on the submit form. The default is shown; your job page has the value your run used.</li>
+    <li><span>{{ src_badge('default') }}</span>MD Lab's code leaves it to OpenMM, GROMACS or gmx_MMPBSA, and the engine's own default applies.</li>
+  </ul>
+  <p>Writing a paper? Open your finished run: its <b>Methods for this run</b> box has a paragraph filled with that
+    run's own values and a <code>methods.txt</code> download. The <a href="#paragraph">paragraph below</a> is the general
+    version with blanks for your values.</p>
+</section>
+
+<section id="openmm" class="doc-sec">
+  <div class="kicker">2 · Engine</div>
+  <h2><span class="eng-badge omm">OpenMM</span> OpenMM protocol</h2>
+  <p class="sub">Prepare → minimize → NVT (restrained) → NPT (restraints released) → production → MM-GBSA and analysis.
+    Code: <code>worker/pipeline.py</code>.</p>
+  {{ settings_table(engines_tables.openmm, 'omm') }}
+</section>
+
+<section id="gromacs" class="doc-sec">
+  <div class="kicker">3 · Engine</div>
+  <h2><span class="eng-badge gmx">GROMACS</span> GROMACS protocol</h2>
+  <p class="sub">pdb2gmx → editconf → solvate → genion → EM → NVT → NPT → production → gmx_MMPBSA and analysis.
+    Code: <code>worker/pipeline_gromacs.py</code>. Every GROMACS run also gives you <code>gromacs_md.mdp</code>,
+    <code>gromacs_md.tpr</code>, <code>gromacs_topol.top</code> and <code>gromacs_md.log</code>, so each parameter can be
+    checked with <code>gmx dump -s gromacs_md.tpr</code>.</p>
+  {{ settings_table(engines_tables.gromacs, 'gmx') }}
+</section>
+
+<section id="analysis" class="doc-sec">
+  <div class="kicker">4 · Analysis</div>
+  <h2>How the results are analysed</h2>
+  <p class="sub">The same analysis runs after both engines, on the protein (and ligand) frames of the production run.
+    Code: <code>worker/analysis.py</code>.</p>
+  <div class="table-wrap"><table class="ftable mtable">
+    <tr><th>Analysis</th><th>How</th></tr>
+    {% for name, how in analysis_rows %}<tr><td>{{ name }}</td><td>{{ how }}</td></tr>{% endfor %}
+  </table></div>
+</section>
+
+<section id="versions" class="doc-sec">
+  <div class="kicker">5 · Software</div>
+  <h2>Software versions</h2>
+  <p class="sub">What the cloud GPU worker runs today, from its image recipe (<code>worker/modal_worker.py</code>) and the
+    versions recorded by real runs. Runs from the updated worker also write every version into their own results,
+    and the job page shows them.</p>
+  <div class="table-wrap"><table class="ftable mtable vtable">
+    <tr><th>Software</th><th><span class="eng-badge omm">OpenMM</span> runs</th><th><span class="eng-badge gmx">GROMACS</span> runs</th><th>Used for</th></tr>
+    {% for tool, omm, gmx, use in software %}<tr><td>{{ tool }}</td><td>{{ omm or '—' }}</td><td>{{ gmx or '—' }}</td><td>{{ use }}</td></tr>{% endfor %}
+  </table></div>
+  <p class="small muted">"Not pinned" means the worker installs the newest release when its image is built. The
+    version of such a tool is the one your run recorded, so take it from your run's methods box.</p>
+</section>
+
+<section id="paragraph" class="doc-sec">
+  <div class="kicker">6 · For your paper</div>
+  <h2>A methods paragraph to copy</h2>
+  <p>Pick your engine and system. The words in <mark class="ph">[brackets]</mark> are the values you chose; fill them
+    in from your job page, or copy the filled-in version from your run's methods box instead.</p>
+  <div class="wf-tabs" role="tablist" id="mvar">
+    {% for v in variants %}<button type="button" class="{{ 'on' if loop.first }}" data-mvar="{{ v.key }}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ v.label }}</button>{% endfor %}
+  </div>
+  {% for v in variants %}
+  <div class="mvar-pane" data-pane="{{ v.key }}"{% if not loop.first %} hidden{% endif %}>
+    <div class="cite-head"><b>{{ v.label }}</b><button type="button" class="btn ghost small" data-copy="mp-{{ v.key }}">Copy</button></div>
+    <div class="cite-block methods-text" id="mp-{{ v.key }}">{% for p in v.m.paragraphs %}<p>{{ p|ph_mark }}</p>{% endfor %}</div>
+    <details class="refs-box"><summary>References for this paragraph ({{ v.m.refs|length }})</summary>
+      <ol class="refs" id="mr-{{ v.key }}">{% for r in v.m.refs %}<li>{{ r|doi_link }}</li>{% endfor %}</ol>
+      <button type="button" class="btn ghost small" data-copy="mr-{{ v.key }}">Copy references</button>
+    </details>
+  </div>
+  {% endfor %}
+</section>
+
+<section id="references" class="doc-sec">
+  <div class="kicker">7 · Citing</div>
+  <h2>References to cite</h2>
+  <p>Cite MD Lab, the engine you used, the force fields and water model you chose, and the tools behind the methods
+    and analyses in your paper. The paragraph above already lists the ones it mentions.</p>
+  <div class="cite-head"><b>MD Lab</b><button type="button" class="btn ghost small" data-copy="ref-mdlab">Copy</button></div>
+  <pre class="cite-block" id="ref-mdlab">{{ citation.apa }}</pre>
+  <div class="cite-head"><b>All references</b><button type="button" class="btn ghost small" data-copy="ref-all">Copy all</button></div>
+  <ol class="refs" id="ref-all">{% for r in all_refs %}<li>{{ r|doi_link }}</li>{% endfor %}</ol>
+  <p class="small">Software without a journal article (name it with the version your run used):</p>
+  <ul class="refs">{% for r in ref_notes %}<li>{{ r }}</li>{% endfor %}</ul>
+</section>
+
+<section id="your-run" class="doc-sec">
+  <div class="kicker">8 · Your run</div>
+  <h2>Methods for your own run</h2>
+  <p>Every finished run's page has a <b>Methods for this run</b> box. It fills in the engine and its version, the force
+    fields, box, salt, time step, equilibration and production lengths, the random seed, how hydrogens were added and
+    the ligand's net charge, all from that run's own record. Copy it, or download <code>methods.txt</code> with the
+    settings table, versions and references.</p>
+  {% if user %}<p><a class="btn primary small" href="/jobs">Open my simulations</a></p>
+  {% else %}<p><a class="btn primary small" href="/signup">Start free</a> <a class="btn ghost small" href="/samples">See sample results</a></p>{% endif %}
+</section>
+
+</article>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-mvar]').forEach(function(b){b.addEventListener('click',function(){
+ document.querySelectorAll('[data-mvar]').forEach(function(x){x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b?'true':'false');});
+ document.querySelectorAll('.mvar-pane').forEach(function(p){p.hidden=p.dataset.pane!==b.dataset.mvar;});});});
+</script>
+{% endblock %}
