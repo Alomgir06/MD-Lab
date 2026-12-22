@@ -86,6 +86,13 @@
 </table></div>
 
 <h3 id="workers">Simulation workers</h3>
+<div class="card alert-card {{ 'alert-down' if alert.state=='down' else 'alert-ok' }}">
+  {% if settings.worker_alerts != '1' %}<b>Worker-down emails are off</b> (Prices and limits below).
+  {% elif alert.state=='down' %}<b>Problem since {{ (alert.since or '')[:16].replace('T',' ') }} UTC:</b> {{ alert.detail }}
+  <div class="small">{% if alert.last_mail and alert.last_mail >= (alert.since or '') %}The alert email went out at {{ alert.last_mail[:16].replace('T',' ') }} UTC.{% else %}No email went out for this one (email sending is off, or an alert was already sent in the last 2 hours).{% endif %} An email comes when a machine checks in again.</div>
+  {% else %}<b>Machines OK.</b> You get one email if no machine checks in for {{ settings.worker_alert_minutes }} minutes, or runs wait {{ settings.queue_alert_minutes }} minutes with none running, and one when it is fixed.{% if alert.checked_at %} <span class="small muted">Last check {{ alert.checked_at[:16].replace('T',' ') }} UTC.</span>{% endif %}{% endif %}
+  <form method="post" action="/admin/alerts/test" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Send a test alert email</button></form>
+</div>
 <div class="card table-card"><table>
 <tr><th>Machine</th><th>GPU</th><th>Engines</th><th>Ligand jobs</th><th>Jobs done</th><th>Busy hours</th><th>Last seen (UTC)</th></tr>
 {% for w in workers %}<tr>
@@ -211,11 +218,14 @@
     <option value="auto" {% if settings.require_verified_email=='auto' %}selected{% endif %}>Automatic (yes once email works)</option>
     <option value="1" {% if settings.require_verified_email=='1' %}selected{% endif %}>Always required</option>
     <option value="0" {% if settings.require_verified_email=='0' %}selected{% endif %}>Never required</option></select></div>
+  <div><label>Worker-down email after (minutes with no machine checking in)</label><input type="number" name="worker_alert_minutes" step="any" min="5" value="{{ settings.worker_alert_minutes }}"></div>
+  <div><label>... or after runs wait (minutes, none running)</label><input type="number" name="queue_alert_minutes" step="any" min="10" value="{{ settings.queue_alert_minutes }}"></div>
   <div><label>Engines offered</label><input type="text" name="engines_offered" maxlength="80" value="{{ settings.engines_offered }}">
     <div class="hint">auto = whatever a worker has registered. Or list them: openmm,gromacs</div></div>
  </div>
  <div class="row2">
   <label class="ref-opt"><input type="hidden" name="notify_on_finish__present" value="1"><input type="checkbox" name="notify_on_finish" value="1" {{ 'checked' if settings.notify_on_finish=='1' }}> Email users when a run finishes</label>
+  <label class="ref-opt"><input type="hidden" name="worker_alerts__present" value="1"><input type="checkbox" name="worker_alerts" value="1" {{ 'checked' if settings.worker_alerts=='1' }}> Email me when the simulation machines stop answering</label>
   <label class="ref-opt"><input type="hidden" name="show_org_plans__present" value="1"><input type="checkbox" name="show_org_plans" value="1" {{ 'checked' if settings.show_org_plans=='1' }}> Show the group and university plans on the pricing page</label>
  </div>
  <label>Banner message shown on every page (optional)</label><input type="text" name="announcement" maxlength="300" value="{{ settings.announcement }}">

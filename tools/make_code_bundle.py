@@ -1,4 +1,4 @@
-"""Pack server/app.py (as mdlab_site.py), server/templates and the small static files (CSS, JS, logo)
+"""Pack server/app.py (as mdlab_site.py), the helper modules next to it, server/templates and the small static files (CSS, JS, logo)
 and server/changelog.json
 into one zip for the Vercel loader. Static files in the bundle are served before any copy in the database.
 Usage: python3 tools/make_code_bundle.py OUT.zip   -> prints the sha256 to put in MDLAB_CODE_SHA256."""
@@ -6,6 +6,8 @@ import hashlib, os, sys, zipfile
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server")
 out = sys.argv[1]
 items = [("mdlab_site.py", os.path.join(root, "app.py"))]
+# Helper modules next to app.py (input_checks.py, failure_reasons.py) are imported by name.
+items += sorted((f, os.path.join(root, f)) for f in os.listdir(root) if f.endswith(".py") and f != "app.py")
 tdir = os.path.join(root, "templates")
 items += sorted(("templates/" + f, os.path.join(tdir, f)) for f in os.listdir(tdir) if f.endswith(".html"))
 if os.path.exists(os.path.join(root, "changelog.json")):  # the What's new entries, read next to the app

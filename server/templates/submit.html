@@ -81,6 +81,7 @@
         GROMACS rebuilds hydrogens with pdb2gmx either way.</div></div>
   </div></details>
 </fieldset>
+<div id="checks" class="input-check" hidden aria-live="polite"></div>
 <button class="btn primary big" id="go">Submit simulation</button>
 </form>
 </div>
@@ -103,13 +104,53 @@ function sync(){const g=eng()==='gromacs';const pl=document.getElementById('st_p
   ['ommff','ommw'].forEach(i=>document.getElementById(i).style.display=g?'none':'');['gmxff','gmxw'].forEach(i=>document.getElementById(i).style.display=g?'':'none');
   document.getElementById('ligbox').style.display=document.querySelector('input[name=system_type]:checked').value==='protein_ligand'?'block':'none';
   waters(); tier();}
+let INPUT_BLOCK=false;
 function tier(){const ns=parseFloat(document.getElementById('prod').value)||0,box=document.getElementById('tierbox'),h=document.getElementById('tierhead'),t=document.getElementById('tiertext'),go=document.getElementById('go');
-  go.disabled=false;
+  go.disabled=INPUT_BLOCK;
   if(ns<=Q.free_max&&ns<=Q.free_left+1e-9){box.className='tier-box free';h.textContent='Free run';t.textContent=`Uses ${ns} ns of your free time (${Q.free_left} ns left this month).`;}
   else if(ns>Q.max){box.className='tier-box short';h.textContent='Too long';t.textContent=`The longest run is ${Q.max} ns.`;go.disabled=true;}
   else if(Q.credit+1e-9>=ns){box.className='tier-box paid';h.textContent='Paid run';t.textContent=`Uses ${ns} ns of your ${Q.credit} ns paid balance. Paid runs go first in the queue.`;}
   else{box.className='tier-box short';h.textContent='Needs paid time';const packs=Math.ceil((ns-Q.credit)/Q.pack);
     t.innerHTML=`${ns>Q.free_max?'Free runs are up to '+Q.free_max+' ns':'You have '+Q.free_left+' ns of free time left'}. Your paid balance is ${Q.credit} ns. <a href="/billing">Buy ${packs} pack${packs>1?'s':''} (${(packs*Q.price).toLocaleString()} BDT)</a>.`;go.disabled=true;}}
 sync();
+// Input check: the chosen files go to /api/check-input as soon as they are picked.
+(function(){
+  const f=document.getElementById('f'),box=document.getElementById('checks');let timer=null,seq=0;
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const LV={block:['Must fix before submitting','ic-block'],warn:['Please check','ic-warn'],info:['Good to know','ic-info']};
+  function fd(){const d=new FormData(),g=n=>f.elements[n];
+    ['csrf','system_type','engine','pdb_id','ligand_smiles','padding_nm'].forEach(n=>{const e=g(n);
+      if(!e)return; if(e instanceof RadioNodeList){d.append(n,e.value);}else d.append(n,e.value);});
+    const pf=g('protein_file'),lf=g('ligand_file');
+    if(pf&&pf.files[0])d.append('protein_file',pf.files[0]);
+    if(lf&&lf.files[0]&&g('system_type').value==='protein_ligand')d.append('ligand_file',lf.files[0]);
+    return d;}
+  function hasInput(){const pf=f.elements['protein_file'],id=(f.elements['pdb_id'].value||'').trim();
+    return (pf&&pf.files.length)||/^[0-9][A-Za-z0-9]{3}$/.test(id);}
+  function summary(info){const p=info.protein,l=info.ligand,b=[];
+    if(p)b.push(`Protein: ${p.chains} chain${p.chains==1?'':'s'}, ${p.residues} residues, ${p.atoms.toLocaleString()} atoms`+(p.est_atoms?`, about ${p.est_atoms.toLocaleString()} atoms with water`:''));
+    if(l)b.push(`Ligand: ${l.heavy} heavy atoms, ${l.hydrogens} hydrogens`+(l.charge!=null?`, charge ${l.charge>0?'+':''}${l.charge}`:'')+(l.min_dist_A!=null?`, ${l.min_dist_A} Å from the protein`:''));
+    return b.join(' · ');}
+  function show(r){const fs=r.findings||[];INPUT_BLOCK=r.worst==='block';tier();
+    let h='';const head=INPUT_BLOCK?['ic-block','Fix the problem below to submit this run']:
+      r.worst==='warn'?['ic-warn','Your files can run, but please read these notes']:['ic-ok','Your files look fine'];
+    h+=`<div class="ic-top ${head[0]}"><b>Input check: ${head[1]}</b><div class="small">${esc(summary(r.info||{}))}</div></div>`;
+    ['block','warn','info'].forEach(lv=>{const items=fs.filter(x=>x.level===lv);if(!items.length)return;
+      h+=`<div class="ic-group ${LV[lv][1]}"><div class="ic-label">${LV[lv][0]}</div><ul>`+items.map(x=>
+        `<li><b>${x.part==='ligand'?'Ligand: ':x.part==='protein'?'Protein: ':''}${esc(x.title)}.</b> ${esc(x.detail)}${x.fix?`<div class="ic-fix">What to do: ${esc(x.fix)}</div>`:''}</li>`).join('')+'</ul></div>';});
+    if(!INPUT_BLOCK&&fs.length)h+='<div class="small muted">Notes are not errors: you can submit, and they are kept on the run page.</div>';
+    box.innerHTML=h;box.hidden=false;}
+  async function run(){if(!hasInput()){box.hidden=true;INPUT_BLOCK=false;tier();return;}
+    const my=++seq;box.hidden=false;box.innerHTML='<div class="ic-top"><b>Checking your files…</b></div>';
+    try{const res=await fetch('/api/check-input',{method:'POST',body:fd(),credentials:'same-origin'});
+      const r=await res.json(); if(my!==seq)return;
+      if(!res.ok){box.innerHTML=`<div class="ic-top ic-info">${esc(r.error||'The files could not be checked now. You can still submit.')}</div>`;INPUT_BLOCK=false;tier();return;}
+      show(r);}catch(e){if(my===seq){box.hidden=true;INPUT_BLOCK=false;tier();}}}
+  const later=()=>{clearTimeout(timer);timer=setTimeout(run,450);};
+  ['protein_file','ligand_file','system_type','engine','ligand_smiles','padding_nm'].forEach(n=>{const e=f.elements[n];if(!e)return;
+    (e instanceof RadioNodeList?[...e]:[e]).forEach(x=>x.addEventListener('change',later));});
+  f.elements['pdb_id'].addEventListener('input',()=>{if(/^[0-9][A-Za-z0-9]{3}$/.test(f.elements['pdb_id'].value.trim())||!f.elements['pdb_id'].value)later();});
+  if(hasInput())later();
+})();
 </script>
 {% endblock %}

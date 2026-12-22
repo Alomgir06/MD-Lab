@@ -43,7 +43,21 @@
 </div>
 {% endif %}
 
-{% if job.status=='failed' %}<div class="err"><b>The simulation stopped.</b> {{ job.error }}{% if job.billing=='paid' %} The paid time was returned to your balance.{% endif %}</div>{% endif %}
+{% if job.status=='failed' and failure %}<div class="err fail-box">
+  <div class="fail-head"><b>The simulation stopped: {{ failure.title }}.</b></div>
+  <p>{{ failure.what }}</p>
+  <p class="fail-sub"><b>What to do</b></p>
+  <ol>{% for f in failure.fix %}<li>{{ f }}</li>{% endfor %}</ol>
+  {% if job.billing=='paid' %}<p class="small">The paid time was returned to your balance.</p>{% endif %}
+  <details class="fail-raw"><summary>Technical details (the message from the simulation software)</summary>
+    <pre class="log">{{ job.error or 'No message was recorded.' }}{% if job.log_tail %}
+
+--- end of the run log ---
+{{ job.log_tail }}{% endif %}</pre></details>
+</div>{% endif %}
+{% if input_notes and not shared %}<details class="note input-notes"{% if job.status=='failed' %} open{% endif %}><summary><b>Notes from the input check ({{ input_notes|length }})</b></summary>
+  <ul>{% for n in input_notes %}<li><b>{{ n.title }}.</b> {{ n.detail }}{% if n.fix %} <span class="muted">{{ n.fix }}</span>{% endif %}</li>{% endfor %}</ul>
+</details>{% endif %}
 {% if job.results_deleted %}<div class="note">{% if job.deleted_by_owner %}The input files and results of this run were deleted at your request.{% else %}The input files and results of this run were removed {{ settings.result_retention_days }} days after it finished, as the <a href="/privacy#retention">privacy policy</a> describes. Please download results soon after a run ends.{% endif %}</div>{% endif %}
 {% if job.trimmed and not job.results_deleted %}<div class="note">The trajectory and the full final system of this run were removed {{ settings.trajectory_retention_days }} days after it finished, to keep storage free. The figures, tables, report and structure files are all still here.</div>{% endif %}
 {% if job.status=='cancelled' %}<div class="note">This simulation was cancelled.{% if job.refunded_ns %} {{ job.refunded_ns|round(2) }} ns were returned to your balance.{% endif %}</div>{% endif %}

@@ -1800,3 +1800,34 @@ footer .cols.cols7 a[lang="bn"] { font-size: 1.05em; }
   .pay-table td.pay-act .btn.primary { width: 100%; margin-top: 4px; }
   .pay-table td:empty, .pay-table td.pay-act:not(:has(form)) { display: none; }
 }
+
+/* v8.3: input check on the Submit page, plain failure reasons, worker alert card */
+.input-check { border: 1px solid var(--line); border-radius: 14px; padding: 4px 0 10px; margin: 4px 0 16px; background: #fff; }
+.input-check .ic-top { padding: 12px 16px; border-radius: 13px 13px 0 0; }
+.input-check .ic-top .small { margin-top: 3px; color: var(--muted); }
+.ic-top.ic-ok { background: #ecfdf5; color: #065f46; }
+.ic-top.ic-warn { background: #fffbeb; color: #92400e; }
+.ic-top.ic-block { background: #fff1f2; color: #9f1239; }
+.ic-top.ic-info { background: #f1f5f9; color: #334155; }
+.ic-group { padding: 8px 16px 0; }
+.ic-group ul { margin: 4px 0 0; padding-left: 20px; }
+.ic-group li { margin: 6px 0; line-height: 1.5; font-size: .93rem; }
+.ic-label { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.ic-block .ic-label { color: #be123c; } .ic-warn .ic-label { color: #b45309; } .ic-info .ic-label { color: #64748b; }
+.ic-fix { color: var(--muted); font-size: .88rem; margin-top: 2px; }
+.input-check > .small.muted { padding: 8px 16px 0; }
+.fail-box p { margin: 8px 0; color: inherit; }
+.fail-box ol { margin: 4px 0 8px; padding-left: 22px; } .fail-box li { margin: 3px 0; }
+.fail-box .fail-head { font-size: 1.02rem; }
+.fail-box .fail-sub { margin-bottom: 0; }
+.fail-raw { margin-top: 8px; } .fail-raw summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+.fail-raw pre.log { max-height: 280px; overflow: auto; white-space: pre-wrap; margin-top: 8px; }
+.input-notes summary { cursor: pointer; } .input-notes ul { margin: 8px 0 0; padding-left: 20px; } .input-notes li { margin: 5px 0; }
+.alert-card { margin-bottom: 12px; } .alert-card.alert-down { border-color: #fecdd3; background: #fff1f2; color: #9f1239; }
+[data-theme="dark"] .input-check { background: transparent; }
+[data-theme="dark"] .ic-top.ic-ok { background: rgba(16,185,129,.14); color: #6EE7B7; }
+[data-theme="dark"] .ic-top.ic-warn { background: rgba(245,158,11,.14); color: #FCD34D; }
+[data-theme="dark"] .ic-top.ic-block { background: rgba(220,38,38,.14); color: #FCA5A5; }
+[data-theme="dark"] .ic-top.ic-info { background: rgba(148,163,184,.12); color: #CBD5E1; }
+[data-theme="dark"] .alert-card.alert-down { background: rgba(220,38,38,.14); color: #FCA5A5; border-color: rgba(248,113,113,.3); }
+#go:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: none; }

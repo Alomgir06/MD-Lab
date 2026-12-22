@@ -233,3 +233,20 @@ the site's [How to cite](https://www.mdlabbd.com/help#cite) section.
 
 **MD Lab**, founded by [Alomgir Hossain](https://alomgir-h.netlify.app/), University of Rajshahi, Bangladesh.
 Email: contact@mdlabbd.com · Website: https://www.mdlabbd.com
+
+## Input checks, failure reasons and worker-down alert
+
+- **Before submit** (`server/input_checks.py`): the Submit page sends the chosen files to `/api/check-input`
+  and shows what the worker's clean-up will do (chain breaks not rebuilt, metals, other molecules and
+  waters removed, modified or unknown residues, several models, size against the atom limit; for ligands:
+  hydrogens, 2D drawings, metals, salts, SMILES that does not match the file, distance from the protein).
+  "Must fix" findings disable the Submit button and are checked again on the server; notes are saved
+  with the run (`jobs.input_notes`) and shown on its page.
+- **When a run fails** (`server/failure_reasons.py`): the run page and the failure email give a plain
+  reason and what to do for the common OpenMM, PDBFixer, OpenFF/RDKit, GROMACS, ACPYPE and gmx_MMPBSA
+  errors. The raw message and the end of the log stay under "Technical details".
+- **Worker-down email**: one email to the contact address (and the admin login) when no machine has
+  checked in for `worker_alert_minutes` (30) or runs have waited `queue_alert_minutes` (60) with none
+  running, and one when it is fixed. The check runs at most every 5 minutes on ordinary requests; an
+  outside timer can call `/api/health/workers`. Settings and a test button are in Admin.
+- Tests: `python tests/test_input_checks.py`.

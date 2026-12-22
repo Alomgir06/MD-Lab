@@ -33,7 +33,7 @@ jobs:
 
       - name: Everything compiles
         run: |
-          python -m compileall -q server/app.py worker tools tests deploy-vercel
+          python -m compileall -q server worker tools tests deploy-vercel
 
       - name: Every template parses
         run: |
@@ -52,6 +52,9 @@ jobs:
 
       - name: bKash, Nagad and Rocket payment tests
         run: python tests/test_payments_manual.py
+
+      - name: Input checks, failure reasons and worker-down alert
+        run: python tests/test_input_checks.py
 
       - name: Analysis tests
         run: python tests/test_analysis.py

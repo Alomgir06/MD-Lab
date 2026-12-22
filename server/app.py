@@ -32,6 +32,11 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Redirec
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # input_checks.py and failure_reasons.py sit next to this file
+import failure_reasons as FR  # noqa: E402
+import input_checks as IC  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("MDLAB_DATA_DIR", os.path.join(HERE, "..", "data"))
 SECRET = os.environ.get("MDLAB_SECRET") or secrets.token_hex(32)
@@ -110,6 +115,9 @@ DEFAULT_SETTINGS = {
     "trajectory_retention_days": "10",  # drop the heavy trajectory this long after a run, keep figures and tables
     "visit_retention_days": "180",   # delete older rows from the visit log
     "show_org_plans": "0",           # show the Research group and University plans on /pricing
+    "worker_alerts": "1",            # email the owner when the simulation machines stop answering
+    "worker_alert_minutes": "30",    # ... after this long with no machine checking in
+    "queue_alert_minutes": "60",     # ... or when runs have waited this long with none running
 }
 
 FORM_CHOICES = {
@@ -156,7 +164,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "8.2"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "8.3"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -183,6 +191,8 @@ CREATE TABLE IF NOT EXISTS workers(
   id TEXT PRIMARY KEY, name TEXT, capabilities TEXT, first_seen TEXT, last_seen TEXT,
   current_job TEXT, jobs_done INTEGER DEFAULT 0, busy_seconds REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS alerts(
+  key TEXT PRIMARY KEY, state TEXT NOT NULL, since TEXT, detail TEXT, last_mail TEXT, checked_at TEXT);
 CREATE TABLE IF NOT EXISTS payments(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, tran_id TEXT UNIQUE NOT NULL, method TEXT NOT NULL,
   amount_bdt REAL NOT NULL, ns REAL NOT NULL, packs INTEGER, status TEXT NOT NULL, sender TEXT, trx_id TEXT,
@@ -214,7 +224,8 @@ MIGRATIONS = [("users", "credit_ns", "REAL DEFAULT 0"), ("jobs", "engine", "TEXT
               ("users", "email_verified", "INTEGER DEFAULT 0"), ("users", "notify_email", "INTEGER DEFAULT 1"),
               ("jobs", "share_token", "TEXT"), ("jobs", "trimmed", "INTEGER DEFAULT 0"),
               ("jobs", "result_mb", "REAL DEFAULT 0"), ("jobs", "deleted_by_owner", "INTEGER DEFAULT 0"),
-              ("payments", "sent_bdt", "REAL"), ("payments", "decided_at", "TEXT")]
+              ("payments", "sent_bdt", "REAL"), ("payments", "decided_at", "TEXT"),
+              ("jobs", "input_notes", "TEXT")]
 
 
 def now():
@@ -893,6 +904,9 @@ async def track_visits(request: Request, call_next):
         init_db()
     resp = await call_next(request)
     p = request.url.path
+    if time.time() - _LAST_HEALTH >= 300 and not p.startswith(("/static", "/favicon")):
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(check_worker_alert)
     if (request.method == "GET" and not p.startswith(("/static", "/api", "/favicon"))
             and "/files/" not in p and resp.status_code < 400
             and "text/html" in resp.headers.get("content-type", "")):
@@ -2297,6 +2311,12 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
             return fail("A PDBQT ligand keeps only polar hydrogens and no bond orders, so please also paste the "
                         "ligand's SMILES (from PubChem or your docking input) in the SMILES box")
 
+    findings, _ = run_input_checks(inputs_for_check(inputs), system_type, engine, params["padding_nm"],
+                                   params["max_atoms"], ligand_smiles)
+    if any(f["level"] == "block" for f in findings):
+        return fail(IC.block_message(findings))
+    notes = [{k: f[k] for k in ("level", "title", "detail", "fix")} for f in findings if f["level"] == "warn"]
+
     jid = uuid.uuid4().hex[:12]
     for fn, data in inputs.items():
         fput(f"jobs/{jid}/input/{fn}", data)
@@ -2309,9 +2329,9 @@ async def submit(request: Request, csrf: str = Form(""), name: str = Form("my-si
                 fdelete(f"jobs/{jid}")
                 return fail("Your paid balance changed. Please check the Billing page and try again.")
         c.execute("INSERT INTO jobs(id,user_id,name,system_type,params,status,stage,created_at,prod_ns,last_update,"
-                  "engine,billing,charged_ns,project_id) VALUES(?,?,?,?,?,'queued','queued',?,?,?,?,?,?,?)",
+                  "engine,billing,charged_ns,project_id,input_notes) VALUES(?,?,?,?,?,'queued','queued',?,?,?,?,?,?,?,?)",
                   (jid, u["id"], clean_name, system_type, json.dumps(params), iso(), params["prod_ns"], iso(),
-                   engine, billing, charge, pid))
+                   engine, billing, charge, pid, json.dumps(notes) if notes else None))
         if pid:
             c.execute("UPDATE projects SET updated_at=? WHERE id=?", (iso(), pid))
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
@@ -2343,6 +2363,124 @@ def check_structure(data: bytes, ext: str):
         if b"@<TRIPOS>ATOM" not in head:
             return "The ligand MOL2 file has no @<TRIPOS>ATOM section"
     return None
+
+
+def inputs_for_check(inputs: dict) -> dict:
+    """{'protein.pdb': bytes, 'ligand.sdf': bytes} -> {'protein': (bytes, '.pdb'), 'ligand': (bytes, '.sdf')}"""
+    out = {}
+    for fn, data in inputs.items():
+        stem, ext = os.path.splitext(fn)
+        if stem in ("protein", "ligand"):
+            out[stem] = (data, ext)
+    return out
+
+
+def run_input_checks(files: dict, system_type: str, engine: str, padding_nm, max_atoms, smiles: str = ""):
+    """The checks in input_checks.py on one submission -> (findings, {'protein': info, 'ligand': info}).
+    A bug in a check must never stop a run, so any exception means "no findings"."""
+    findings, infos = [], {}
+    try:
+        heavy = None
+        if "protein" in files:
+            data, ext = files["protein"]
+            f, info, heavy = IC.check_protein(data, ext, engine=engine, padding_nm=float(padding_nm or 1.0),
+                                              max_atoms=int(max_atoms or 250000), system_type=system_type)
+            findings += [dict(x, part="protein") for x in f]
+            infos["protein"] = info
+        if system_type == "protein_ligand" and "ligand" in files:
+            data, ext = files["ligand"]
+            f, info = IC.check_ligand(data, ext, smiles=smiles or "", engine=engine, protein_heavy=heavy)
+            findings += [dict(x, part="ligand") for x in f]
+            infos["ligand"] = info
+    except Exception:
+        return [], {}
+    order = {"block": 0, "warn": 1, "info": 2}
+    findings.sort(key=lambda f: order.get(f["level"], 3))
+    return findings, infos
+
+
+_RCSB_CACHE: dict = {}
+
+
+@app.post("/api/check-input")
+async def api_check_input(request: Request, csrf: str = Form(""), system_type: str = Form("protein"),
+                          engine: str = Form("openmm"), pdb_id: str = Form(""), ligand_smiles: str = Form(""),
+                          padding_nm: str = Form("1.0"), protein_file: UploadFile | None = File(None),
+                          ligand_file: UploadFile | None = File(None)):
+    """The Submit page sends the chosen files here as soon as they are picked, and shows what comes back."""
+    u = require_user(request)
+    check_csrf(request, csrf)
+    if not rate_ok("check_input", str(u["id"]), 120, 60):
+        return JSONResponse({"error": "Too many checks in a short time. Please wait a minute."}, status_code=429)
+    st = settings()
+    max_bytes = int(upload_cap_mb(st) * 1024 * 1024)
+    files, pre = {}, []
+
+    def block(part, title, detail="", fix=""):
+        pre.append({"level": "block", "code": "file", "title": title, "detail": detail, "fix": fix, "part": part})
+    if protein_file is not None and protein_file.filename:
+        data = await protein_file.read(max_bytes + 1)
+        ext = os.path.splitext(protein_file.filename.lower())[1]
+        if len(data) > max_bytes:
+            block("protein", "The protein file is too large", f"The limit is {upload_cap_mb(st):g} MB.")
+        elif ext not in PROTEIN_EXTS:
+            block("protein", "This protein file type is not accepted", "Use PDB, ENT, mmCIF/CIF, PQR, GRO or PDBQT.")
+        else:
+            problem = check_structure(data, ext)
+            if problem:
+                block("protein", problem)
+            else:
+                files["protein"] = (data, {".ent": ".pdb", ".mmcif": ".cif"}.get(ext, ext))
+    elif re.fullmatch(r"[0-9][A-Za-z0-9]{3}", pdb_id.strip()):
+        pid = pdb_id.strip().upper()
+        data = _RCSB_CACHE.get(pid)
+        if data is None:
+            try:
+                data = fetch_rcsb(pid)
+                if len(_RCSB_CACHE) > 20:
+                    _RCSB_CACHE.clear()
+                _RCSB_CACHE[pid] = data
+            except Exception:
+                data = None
+        if data is None:
+            block("protein", f"PDB entry {pid} could not be downloaded",
+                  "It may not exist, or it is only available as mmCIF (very large entries).",
+                  "Check the ID, or download the file from rcsb.org and upload it.")
+        else:
+            files["protein"] = (data, ".pdb")
+    if system_type == "protein_ligand" and ligand_file is not None and ligand_file.filename:
+        data = await ligand_file.read(max_bytes + 1)
+        ext = os.path.splitext(ligand_file.filename.lower())[1]
+        if len(data) > max_bytes:
+            block("ligand", "The ligand file is too large")
+        elif ext not in LIGAND_EXTS:
+            block("ligand", "This ligand file type is not accepted", "Use SDF, MOL, MOL2, PDBQT or PDB.")
+        else:
+            problem = check_structure(data, ext)
+            if problem:
+                block("ligand", problem)
+            elif ext == ".pdbqt" and not ligand_smiles.strip():
+                block("ligand", "A PDBQT ligand needs its SMILES",
+                      "PDBQT keeps only polar hydrogens and no double bonds, so the molecule cannot be rebuilt "
+                      "from it alone.", "Paste the ligand's SMILES (from PubChem or your docking input).")
+                files["ligand"] = (data, ext)
+            else:
+                files["ligand"] = (data, ext)
+    if engine not in ("openmm", "gromacs"):
+        engine = "openmm"
+    findings, infos = run_input_checks(files, system_type if system_type in ("protein", "protein_ligand") else "protein",
+                                       engine, _num_or(padding_nm, 1.0), _setting_num(st, "max_atoms", 250000),
+                                       ligand_smiles[:400])
+    findings = pre + findings
+    return {"findings": findings, "worst": IC.worst(findings), "info": infos,
+            "checked": sorted(files)}
+
+
+def _num_or(v, default):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
 
 
 def get_job(request, jid):
@@ -2402,7 +2540,13 @@ def job_view(j, base: str):
     with db() as c:
         pos = queue_position(c, j)
     structures = [s for s in STRUCTURES if s[0] in files]
+    failure = FR.explain(j["error"], j["log_tail"], j["engine"] or "openmm") if j["status"] == "failed" else None
+    try:
+        input_notes = json.loads(j["input_notes"] or "[]")
+    except (KeyError, IndexError, TypeError, ValueError):
+        input_notes = []
     return dict(job=j, params=json.loads(j["params"]), files=files, methods=job_methods(j, summary, files),
+                failure=failure, input_notes=input_notes,
                 figures=figure_downloads(figures, files), groups=groups, summary=summary, queue_pos=pos,
                 structures=structures, image_formats=IMAGE_FORMATS, data_formats=DATA_FORMATS,
                 base=base, engines=engine_availability())
@@ -3246,7 +3390,7 @@ def admin(request: Request, msg: str = "", err: str = ""):
             "from": MAIL_FROM, "log": mail_log}
     return render(request, "admin.html", s=admin_stats(), jobs=jobs, users=users, workers=wk, payments=payments,
                   pay_cfg=payment_config(), inquiries=inquiries, store=storage_state(), mail=mail,
-                  finished=finished, msg=msg[:300], err=err[:300])
+                  finished=finished, alert=alert_state(), msg=msg[:300], err=err[:300])
 
 
 @app.get("/api/admin/stats")
@@ -3329,10 +3473,10 @@ NUMERIC_SETTINGS = ["free_job_max_ns", "free_monthly_ns", "pack_ns", "pack_price
                     "usd_bdt_rate",
                     "max_active_jobs_per_user", "monthly_ns_per_user", "max_upload_mb", "max_atoms", "result_retention_days",
                     "max_jobs_per_hour", "storage_cap_mb", "job_result_cap_mb", "trajectory_retention_days",
-                    "visit_retention_days"]
+                    "visit_retention_days", "worker_alert_minutes", "queue_alert_minutes"]
 # Settings that are a word or a switch rather than a number.
 CHOICE_SETTINGS = {"require_verified_email": ("auto", "1", "0"), "engines_offered": None}
-SWITCH_SETTINGS = ["notify_on_finish", "show_org_plans"]
+SWITCH_SETTINGS = ["notify_on_finish", "show_org_plans", "worker_alerts"]
 
 
 @app.post("/admin/settings")
@@ -4664,7 +4808,7 @@ def notify_job_finished(jid: str, status: str, error: str = ""):
         return
     try:
         with db() as c:
-            r = c.execute("SELECT j.name, j.prod_ns, j.engine, u.email, u.name uname, u.notify_email "
+            r = c.execute("SELECT j.name, j.prod_ns, j.engine, j.log_tail, u.email, u.name uname, u.notify_email "
                           "FROM jobs j JOIN users u ON u.id=j.user_id WHERE j.id=?", (jid,)).fetchone()
         if not r or not r["notify_email"] or not r["email"]:
             return
@@ -4681,18 +4825,193 @@ def notify_job_finished(jid: str, status: str, error: str = ""):
                     f"Results, figures and the PDF report: {link}\n\n"
                     "Please download what you need soon, because result files are cleared after a while.\n")
         else:
-            subject = f"Your MD Lab run \"{r['name']}\" stopped"
-            lines = [hello, f"<b>{r['name']}</b> stopped before it finished.",
-                     f"Reason given by the machine: {(error or 'not recorded')[:300]}",
-                     "Any paid time has been returned to your balance. The log on the run's page shows more."]
-            text = (f"{hello}\n\n{r['name']} stopped before it finished.\n"
-                    f"Reason: {(error or 'not recorded')[:300]}\n\n"
-                    f"The log is on {link}. Any paid time has been returned to your balance.\n")
+            why = FR.explain(error, r["log_tail"], r["engine"] or "openmm")
+            raw = FR.short_error(error, 300) or "not recorded"
+            subject = f"Your MD Lab run \"{r['name']}\" stopped: {why['title'][:60]}"
+            fixes = "".join(f"<li>{html_escape(x)}</li>" for x in why["fix"])
+            lines = [hello, f"<b>{html_escape(r['name'])}</b> stopped before it finished.",
+                     f"<b>{html_escape(why['title'])}.</b> {html_escape(why['what'])}",
+                     f"<b>What to do</b><ol style=\"margin:6px 0 0;padding-left:20px\">{fixes}</ol>",
+                     f'<span style="color:#64748b;font-size:13px">Technical message: {html_escape(raw)}</span>',
+                     "Any paid time has been returned to your balance. The full log is on the run's page."]
+            text = (f"{hello}\n\n{r['name']} stopped before it finished.\n\n"
+                    f"{why['title']}. {why['what']}\n\nWhat to do:\n"
+                    + "".join(f"  {i}. {x}\n" for i, x in enumerate(why["fix"], 1))
+                    + f"\nTechnical message: {raw}\n\n"
+                    f"The full log is on {link}. Any paid time has been returned to your balance.\n")
         send_mail(r["email"], subject, text,
                   mail_page("Your simulation has finished" if status == "done" else "Your simulation stopped",
                             lines, ("Open the results" if status == "done" else "Open the run", link)))
     except Exception:
         pass
+
+
+# ----------------------------------------------------------------------------
+# Worker-down alert: one email to the owner when the simulation machines stop answering, and one
+# when they are back. The site has no clock of its own on Vercel, so the check runs at most every
+# five minutes on the back of ordinary requests (visitors, the run pages that poll their status,
+# the Modal worker's own check-ins) and from /api/health/workers, which an outside timer may call.
+# ----------------------------------------------------------------------------
+_LAST_HEALTH = 0.0
+DHAKA = dt.timezone(dt.timedelta(hours=6))
+
+
+def _ago(t: str):
+    try:
+        return (now() - dt.datetime.fromisoformat(t)).total_seconds() / 60.0
+    except (TypeError, ValueError):
+        return None
+
+
+def _minutes_text(m: float) -> str:
+    m = int(round(m))
+    if m < 60:
+        return f"{m} minute{'s' if m != 1 else ''}"
+    h, r = divmod(m, 60)
+    return f"{h} hour{'s' if h != 1 else ''}" + (f" {r} min" if r else "")
+
+
+def _dhaka(t: str) -> str:
+    try:
+        return dt.datetime.fromisoformat(t).astimezone(DHAKA).strftime("%d %b %Y, %I:%M %p") + " Dhaka time"
+    except (TypeError, ValueError):
+        return "unknown"
+
+
+def worker_health(c, st=None):
+    """What is wrong with the simulation machines now, as plain sentences. An empty list means all is well."""
+    st = st or settings()
+    silent = _setting_num(st, "worker_alert_minutes", 30) or 30
+    wait = _setting_num(st, "queue_alert_minutes", 60) or 60
+    problems = []
+    last = c.execute("SELECT MAX(last_seen) m FROM workers").fetchone()["m"]
+    age = _ago(last)
+    if last is None:
+        problems.append("No simulation machine has ever connected to the site.")
+    elif age is not None and age > silent:
+        problems.append(f"No simulation machine has checked in for {_minutes_text(age)} "
+                        f"(last seen {_dhaka(last)}).")
+    q = c.execute("SELECT COUNT(*) n, MIN(created_at) oldest FROM jobs WHERE status='queued'").fetchone()
+    fresh = iso(now() - dt.timedelta(minutes=30))
+    moving = c.execute("SELECT COUNT(*) n FROM jobs WHERE status='running' AND last_update>=?", (fresh,)).fetchone()["n"]
+    stuck = c.execute("SELECT COUNT(*) n FROM jobs WHERE status='running' AND last_update<?", (fresh,)).fetchone()["n"]
+    qwait = _ago(q["oldest"]) if q["n"] else None
+    if q["n"] and qwait is not None and qwait > wait and not moving:
+        problems.append(f"{q['n']} run{'s are' if q['n'] != 1 else ' is'} waiting in the queue, the oldest for "
+                        f"{_minutes_text(qwait)}, and none is running.")
+    if stuck:
+        problems.append(f"{stuck} running job{'s have' if stuck != 1 else ' has'} sent no progress for over 30 minutes.")
+    return {"problems": problems, "last_seen": last, "queued": q["n"], "oldest_wait_min": qwait}
+
+
+def alert_state():
+    with db() as c:
+        r = c.execute("SELECT * FROM alerts WHERE key='worker'").fetchone()
+    return dict(r) if r else {"key": "worker", "state": "ok", "since": None, "detail": "", "last_mail": None}
+
+
+def worker_alert_mail(kind: str, problems=None, since=None, health=None, test=False):
+    """(subject, text, html) for the "down" and "back" emails."""
+    tag = "[Test] " if test else ""
+    admin = f"{PUBLIC_URL}/admin#workers"
+    if kind == "down":
+        problems = problems or []
+        subject = f"{tag}MD Lab: the simulation machine is not responding"
+        steps = ["Open the Modal dashboard (modal.com/apps): is the app mdlab-worker deployed, and does "
+                 "check_queue run every 10 minutes without errors? Check that the workspace has credit and "
+                 "no spending limit was reached.",
+                 "If you also run a worker on another computer (the university PC), check that it is switched "
+                 "on and that worker.py is still running.",
+                 "The Workers table in the site's admin page shows when each machine was last seen."]
+        lines = ["MD Lab found a problem with the simulation machines:",
+                 "<ul style=\"margin:0;padding-left:20px\">" + "".join(f"<li>{html_escape(p)}</li>" for p in problems) + "</ul>",
+                 "<b>What to check</b><ol style=\"margin:6px 0 0;padding-left:20px\">"
+                 + "".join(f"<li>{html_escape(s)}</li>" for s in steps) + "</ol>",
+                 "Runs stay in the queue and start by themselves once a machine is back. You get one email for "
+                 "this problem and one more when the machines are working again."]
+        text = ("MD Lab found a problem with the simulation machines:\n\n"
+                + "".join(f"  - {p}\n" for p in problems) + "\nWhat to check:\n"
+                + "".join(f"  {i}. {s}\n" for i, s in enumerate(steps, 1))
+                + f"\nAdmin page: {admin}\n\nRuns stay in the queue and start by themselves once a machine is back. "
+                "You get one email for this problem and one more when the machines are working again.\n")
+        html = mail_page("A simulation machine stopped answering", lines, ("Open the admin page", admin))
+    else:
+        dur = _ago(since) if since else None
+        waiting = (health or {}).get("queued", 0)
+        subject = f"{tag}MD Lab: the simulation machine is working again"
+        msg = (f"A simulation machine checked in again at {_dhaka(iso())}."
+               + (f" The problem lasted about {_minutes_text(dur)}." if dur else ""))
+        q = (f"{waiting} run{'s are' if waiting != 1 else ' is'} in the queue and will start in turn."
+             if waiting else "No runs are waiting.")
+        lines = [html_escape(msg), q]
+        text = f"{msg}\n{q}\n\nAdmin page: {admin}\n"
+        html = mail_page("The simulation machine is back", lines, ("Open the admin page", admin))
+    return subject, text, html
+
+
+def check_worker_alert(force: bool = False, min_gap_s: int = 300):
+    """Look at the machines and send the "down" or "back" email when the state changes. Never raises."""
+    global _LAST_HEALTH
+    if not force and time.time() - _LAST_HEALTH < min_gap_s:
+        return None
+    _LAST_HEALTH = time.time()
+    try:
+        st = settings()
+        if st.get("worker_alerts", "1") != "1":
+            return None
+        send = None
+        with db(write=True) as c:
+            c.execute("INSERT OR IGNORE INTO alerts(key,state) VALUES('worker','ok')")
+            row = c.execute("SELECT * FROM alerts WHERE key='worker'").fetchone()
+            h = worker_health(c, st)
+            detail = " ".join(h["problems"])[:1000]
+            if h["problems"] and row["state"] != "down":
+                # A machine that keeps coming and going would mail every few minutes: at most one
+                # "down" mail in two hours; the state still changes, so the admin page is right.
+                since_mail = _ago(row["last_mail"]) if row["last_mail"] else None
+                quiet = not mail_enabled() or (since_mail is not None and since_mail < 120)
+                c.execute("UPDATE alerts SET state='down', since=?, detail=?, checked_at=?"
+                          + ("" if quiet else ", last_mail=?") + " WHERE key='worker'",
+                          (iso(), detail, iso()) + (() if quiet else (iso(),)))
+                send = None if quiet else ("down", h["problems"], None)
+            elif not h["problems"] and row["state"] == "down":
+                c.execute("UPDATE alerts SET state='ok', detail='', checked_at=? WHERE key='worker'", (iso(),))
+                send = ("back", [], row["since"])
+            else:
+                c.execute("UPDATE alerts SET detail=?, checked_at=? WHERE key='worker'", (detail, iso()))
+        if send and mail_enabled():
+            subject, text, html = worker_alert_mail(send[0], send[1], send[2], h)
+            for to in payment_admin_emails():
+                send_mail(to, subject, text, html)
+        return send[0] if send else None
+    except Exception:
+        return None
+
+
+@app.get("/api/health/workers")
+def api_worker_health():
+    """For an outside timer (for example a Cloudflare cron) so the check also runs when nobody visits.
+    Says only whether the machines look fine; the details are on the admin page."""
+    check_worker_alert(min_gap_s=60)
+    return {"ok": alert_state().get("state") != "down"}
+
+
+@app.post("/admin/alerts/test")
+def admin_alert_test(request: Request, csrf: str = Form("")):
+    require_admin(request)
+    check_csrf(request, csrf)
+    with db() as c:
+        h = worker_health(c)
+    problems = h["problems"] or ["No simulation machine has checked in for 42 minutes (example text: the "
+                                 "machines are fine right now)."]
+    subject, text, html = worker_alert_mail("down", problems, test=True)
+    if not mail_enabled():
+        return RedirectResponse("/admin?err=" + urllib.parse.quote("Email sending is not configured.") + "#workers",
+                                status_code=303)
+    sent = [to for to in payment_admin_emails() if send_mail(to, subject, text, html)[0]]
+    msg = f"Test alert sent to {', '.join(sent)}." if sent else "The test alert could not be sent; see the mail log."
+    return RedirectResponse("/admin?" + ("msg=" if sent else "err=") + urllib.parse.quote(msg) + "#workers",
+                            status_code=303)
 
 
 @app.get("/healthz")
