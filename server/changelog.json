@@ -7,6 +7,11 @@
       "items": [
         {
           "kind": "new",
+          "text": "The Submit page now checks your protein and ligand files before a run starts: it stops files that would surely fail (a flat 2D ligand, a metal in the ligand, a SMILES that does not match) and explains what the clean-up will change. Failed runs now say in plain words what went wrong and what to fix.",
+          "link": "/submit"
+        },
+        {
+          "kind": "new",
           "text": "A Methods page lists every setting of the OpenMM and GROMACS protocols, the software versions and a methods paragraph you can copy into your paper.",
           "link": "/methods"
         },
