@@ -155,7 +155,7 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "7.5"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "7.6"  # bump when static/style.css or static/motion.js change
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 

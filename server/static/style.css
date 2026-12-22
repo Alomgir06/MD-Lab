@@ -1592,7 +1592,7 @@ tr.msg-new td { background: rgba(37,99,235,.05); }
 /* v7.5 · footer bottom bar: copyright left, citation right, tool credits on their own row */
 footer .legal { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px 24px; line-height: 1.55; }
 footer .legal .legal-cite { justify-self: end; text-align: right; }
-footer .legal .legal-tools { grid-column: 1 / -1; opacity: .85; }
+footer .legal .legal-tools { grid-column: 1 / -1; opacity: .85; text-align: justify; text-justify: inter-word; hyphens: auto; }
 footer .legal a { display: inline; padding: 0; white-space: nowrap; font-weight: 600; }
 @media (max-width: 640px) {
   footer .legal { grid-template-columns: 1fr; gap: 6px; }
