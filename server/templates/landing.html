@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block fulltitle %}{{ page.title }}{% endblock %}{% block description %}{{ page.description }}{% endblock %}
+{% set bn = page.lang == 'bn' %}
+{% block full %}
+<script type="application/ld+json">{{ page_jsonld|safe }}</script>
+<section class="page-hero lp-hero">
+  <canvas class="mol-canvas" data-mol data-src="/static/villin-ribbon.json?v={{ asset_v }}" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <nav class="lp-crumbs" aria-label="Breadcrumb"><a href="/">{{ 'হোম' if bn else 'Home' }}</a><span aria-hidden="true">›</span><span>{{ page.crumb }}</span></nav>
+    <span class="eyebrow"><span class="pulse"></span> {{ page.eyebrow }}</span>
+    <h1>{{ page.h1|safe }}</h1>
+    <p class="lead">{{ page.lead|safe }}</p>
+    <div class="ctas">
+      <a class="btn primary big" href="{{ '/submit' if user else '/signup' }}">{{ icon('bolt', 18) }} {{ 'ফ্রি সিমুলেশন শুরু করুন' if bn else 'Start a free simulation' }} {{ icon('arrow', 18) }}</a>
+      <a class="btn ghost big" href="/samples">{{ icon('play', 18) }} {{ 'নমুনা ফলাফল দেখুন' if bn else 'See sample results' }}</a>
+    </div>
+  </div>
+</section>
+
+<main class="wrap lp">
+  {% for s in page.sections %}
+  <section class="lp-sec reveal">
+    <h2>{{ s.h2 }}</h2>
+    {% if s.steps %}<ol class="lp-steps">{% for x in s.steps %}<li><span>{{ x|safe }}</span></li>{% endfor %}</ol>{% endif %}
+    {% if s.bullets %}<ul class="lp-list">{% for x in s.bullets %}<li>{{ x|safe }}</li>{% endfor %}</ul>{% endif %}
+    {% for p in s.paras or [] %}<p>{{ p|safe }}</p>{% endfor %}
+  </section>
+  {% endfor %}
+
+  <div class="cta-band reveal lp-cta"><div><h2>{{ 'আজই প্রথম সিমুলেশন চালান' if bn else 'Run your first simulation today' }}</h2>
+    <div>{{ ('প্রতি মাসে ' ~ settings.free_monthly_ns ~ ' ns ফ্রি, কিছু ইনস্টল করতে হবে না।') if bn else (settings.free_monthly_ns ~ ' ns free every month, nothing to install.') }}</div></div>
+    <a class="btn big" href="{{ '/submit' if user else '/signup' }}">{{ 'ফ্রি শুরু করুন' if bn else 'Start free' }}</a></div>
+
+  <section class="lp-sec lp-faq reveal" id="faq">
+    <h2>{{ 'প্রশ্নোত্তর' if bn else 'Questions' }}</h2>
+    <div class="faq">
+      {% for q, a in page.faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ a|safe }}</p></details>{% endfor %}
+    </div>
+  </section>
+
+  <section class="lp-sec lp-more">
+    <h2>{{ 'আরও দেখুন' if bn else 'Run molecular dynamics online' }}</h2>
+    <div class="lp-links">
+      {% for href, name, desc in tool_links if href != page.slug %}
+      <a class="lp-link" href="{{ href }}"{% if href.startswith('/bn/') %} lang="bn"{% endif %}><b>{{ name }}</b><small>{{ desc }}</small></a>
+      {% endfor %}
+      <a class="lp-link" href="/methods"><b>Methods</b><small>Every setting and software version, for your paper</small></a>
+    </div>
+  </section>
+</main>
+{% endblock %}

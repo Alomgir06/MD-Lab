@@ -166,7 +166,15 @@ solvate → genion → steepest-descent EM → NVT 100 ps (position restraints) 
 
 Next steps and costs are in [docs/cost-and-domain-plan.md](docs/cost-and-domain-plan.md).
 
-### What's new page
+### Search landing pages
+
+`server/seo_pages.py` holds the pages people reach from Google searches such as "GROMACS online",
+"protein-ligand MD simulation online", "MM-GBSA online", "MD simulation tutorial", "molecular dynamics
+web servers" and a Bengali page, plus the questions on the home page. Each page is public (canonical tag
+and sitemap entry), has FAQPage and breadcrumb data, and fills numbers such as the free ns from the live
+settings. Write new pages in plain words; repeating a phrase does not help ranking.
+
+## What's new page
 
 The public page at `/changelog` (linked from the footer and the Status page) is built from
 `server/changelog.json`. With every major change, add one line there in the same commit:

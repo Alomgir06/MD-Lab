@@ -2,6 +2,21 @@
   "_how_to_add": "List only major updates, not small fixes or menu and wording changes. Add a new entry at the TOP of entries (newest first). date is YYYY-MM-DD in Bangladesh time. kind is new, improved or fixed. link (optional) is a page on this site, starting with /. Text is plain: no HTML. tests/test_web.py checks this file.",
   "entries": [
     {
+      "date": "2026-12-24",
+      "title": "Guides for each kind of run",
+      "items": [
+        {
+          "kind": "new",
+          "text": "New pages explain each kind of run in plain words: GROMACS online, OpenMM online, protein-ligand MD simulation, MM-GBSA online, a step-by-step MD simulation tutorial, a guide to free MD web servers and a Bengali page.",
+          "link": "/md-simulation-tutorial"
+        },
+        {
+          "kind": "new",
+          "text": "The home page has a questions section about running molecular dynamics online for free."
+        }
+      ]
+    },
+    {
       "date": "2026-12-22",
       "title": "Methods and citation",
       "items": [

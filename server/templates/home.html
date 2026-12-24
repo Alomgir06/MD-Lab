@@ -1,5 +1,6 @@
-{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_tutorial.html" import tutorial_player %}{% block fulltitle %}MD Lab BD: Molecular Dynamics Laboratory | Free Online MD Simulation{% endblock %}{% block description %}MD Lab BD (Molecular Dynamics Laboratory) is a free online molecular dynamics simulation server for students: run proteins and protein-ligand complexes with OpenMM or GROMACS on GPU and get 20+ analyses, MM-GBSA and a PDF report.{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_tutorial.html" import tutorial_player %}{% block fulltitle %}Free Molecular Dynamics Simulation Web Server Online | MD Lab BD{% endblock %}{% block description %}MD Lab BD is a free molecular dynamics simulation web server. Run MD simulation online for proteins and protein-ligand complexes with GROMACS or OpenMM on a GPU, with no installation, and get 20+ analyses, MM-GBSA and a PDF report.{% endblock %}
 {% block full %}
+<script type="application/ld+json">{{ home_faq_jsonld|safe }}</script>
 <section class="hero hero6">
   <svg class="hero-doodle" viewBox="0 0 420 260" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2">
     <path d="M40 120l34-20 34 20v40l-34 20-34-20z"/><path d="M108 120l40-24M148 96l34 20v40M182 156l40 22M222 178l34-20 34 20v40l-34 20-34-20z"/>
@@ -33,8 +34,8 @@
   <div class="wrap wrap-wide hero-grid">
     <div class="hero-copy">
       <span class="eyebrow eyebrow-caps"><span class="pulse"></span> MD Lab BD <i>•</i> Molecular Dynamics Laboratory</span>
-      <h1>Molecular dynamics in your browser, <span class="grad-text">free for students.</span></h1>
-      <p class="lead">MD Lab runs molecular dynamics with OpenMM or GROMACS on a GPU. Upload a structure, pick how long to run, and get the trajectory, 20+ analyses and a PDF report. No cluster, no installation, {{ settings.free_monthly_ns }} ns free every month.</p>
+      <h1>Free molecular dynamics simulation <span class="grad-text">web server for students.</span></h1>
+      <p class="lead">Run MD simulation online with GROMACS or OpenMM on a GPU. Upload a protein or a protein-ligand complex, pick how long to run, and get the trajectory, 20+ analyses, MM-GBSA and a PDF report. No cluster, no installation, {{ settings.free_monthly_ns }} ns free every month.</p>
       <div class="ctas">
         <a class="btn primary big" href="{{ '/submit' if user else '/signup' }}">{{ icon('bolt', 18) }} Start Free Simulation {{ icon('arrow', 18) }}</a>
         <a class="btn ghost big" href="/samples">{{ icon('play', 18) }} Explore Sample Results</a>
@@ -266,6 +267,28 @@
 </section>
 
 {# ---------- 2.11 Final CTA ---------- #}
+{# ---------- Run MD online: topic pages ---------- #}
+<section class="band v7 lp-home" id="run-online">
+  <div class="wrap">
+    <div class="sec-head reveal"><div class="kicker">Run molecular dynamics online</div>
+      <h2>Pick what you want <span class="grad-text">to simulate</span></h2>
+      <p class="sub">Each page explains one kind of run on MD Lab, what goes in and what comes out.</p></div>
+    <div class="lp-links reveal">
+      {% for href, name, desc in tool_links %}<a class="lp-link" href="{{ href }}"{% if href.startswith('/bn/') %} lang="bn"{% endif %}><b>{{ name }}</b><small>{{ desc }}</small></a>{% endfor %}
+    </div>
+  </div>
+</section>
+
+{# ---------- FAQ (also sent as FAQPage data) ---------- #}
+<section class="band v7 faq7" id="faq">
+  <div class="wrap">
+    <div class="sec-head reveal"><div class="kicker">Questions</div><h2>About this molecular dynamics web server</h2></div>
+    <div class="faq lp-faq-home reveal">
+      {% for q, a in home_faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ a }}</p></details>{% endfor %}
+    </div>
+  </div>
+</section>
+
 <section class="band v7 cta7">
   <div class="wrap">
     <div class="cta-x reveal">

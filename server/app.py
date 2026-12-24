@@ -36,6 +36,7 @@ import sys as _sys
 _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # input_checks.py and failure_reasons.py sit next to this file
 import failure_reasons as FR  # noqa: E402
 import input_checks as IC  # noqa: E402
+import seo_pages as SEO  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("MDLAB_DATA_DIR", os.path.join(HERE, "..", "data"))
@@ -164,7 +165,8 @@ def bdt(v) -> str:
 
 templates.env.globals["usd"] = usd
 templates.env.globals["bdt"] = bdt
-templates.env.globals["asset_v"] = "8.3"  # bump when static/style.css or static/motion.js change
+templates.env.globals["asset_v"] = "8.4"  # bump when static/style.css or static/motion.js change
+templates.env.globals["seo_links"] = SEO.TOOL_LINKS  # search landing pages, linked from every footer
 signer = URLSafeTimedSerializer(SECRET, salt="mdlab-session")
 
 
@@ -947,9 +949,61 @@ def _startup():
 # ----------------------------------------------------------------------------
 # Public pages and accounts
 # ----------------------------------------------------------------------------
+def _seo_values() -> dict:
+    """The settings the search landing pages quote, formatted like the rest of the site."""
+    try:
+        st = settings()
+    except Exception:
+        st = dict(DEFAULT_SETTINGS)
+
+    def g(key, default):
+        try:
+            return f"{float(st.get(key, default)):g}"
+        except (TypeError, ValueError):
+            return str(default)
+    try:
+        atoms = f"{int(float(st.get('max_atoms', 250000))):,}"
+    except (TypeError, ValueError):
+        atoms = "250,000"
+    return {"free_ns": g("free_monthly_ns", 25), "max_ns": g("free_job_max_ns", 25), "max_atoms": atoms}
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+
+
+def faq_jsonld(faq, url: str, crumbs=None, lang: str = "en") -> str:
+    """FAQPage (and a breadcrumb trail) as schema.org data. The text is exactly what the page shows."""
+    graph = [{"@type": "FAQPage", "@id": url + "#faq", "url": url, "inLanguage": lang,
+              "mainEntity": [{"@type": "Question", "name": _plain(q),
+                              "acceptedAnswer": {"@type": "Answer", "text": _plain(a)}} for q, a in faq]}]
+    if crumbs:
+        graph.append({"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": i + 1, "name": n, "item": u} for i, (n, u) in enumerate(crumbs)]})
+    return json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False).replace("</", "<\\/")
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return render(request, "home.html")
+    faq = SEO.filled_faq(SEO.HOME_FAQ, _seo_values())
+    return render(request, "home.html", home_faq=faq, tool_links=SEO.TOOL_LINKS,
+                  home_faq_jsonld=faq_jsonld(faq, f"{PUBLIC_URL}/"))
+
+
+def landing_page(request: Request):
+    """One of the search landing pages in seo_pages.py (GROMACS online, MM-GBSA online, ...)."""
+    slug = request.url.path.rstrip("/") or "/"
+    if slug not in SEO.PAGES:
+        raise HTTPException(404)
+    page = SEO.filled_page(slug, _seo_values())
+    url = f"{PUBLIC_URL}{slug}"
+    return render(request, "landing.html", page=page, tool_links=SEO.TOOL_LINKS, page_lang=page["lang"],
+                  page_jsonld=faq_jsonld(page["faq"], url, [("MD Lab", f"{PUBLIC_URL}/"), (page["crumb"], url)],
+                                         page["lang"]))
+
+
+for _slug in SEO.PAGES:
+    app.add_api_route(_slug, landing_page, methods=["GET"], response_class=HTMLResponse, include_in_schema=False)
 
 
 @app.get("/help", response_class=HTMLResponse)
@@ -978,7 +1032,7 @@ def contact_alias():
 # account pages is private, so robots.txt keeps crawlers out of them.
 PUBLIC_PAGES = ["/", "/help", "/help/bn", "/methods", "/samples", "/pricing", "/about", "/publications",
                 "/institutions", "/support", "/status", "/changelog", "/security",
-                "/terms", "/privacy", "/refund-policy"]
+                "/terms", "/privacy", "/refund-policy"] + list(SEO.PAGES)  # + the search landing pages
 templates.env.globals["public_pages"] = PUBLIC_PAGES
 
 # The names people search for. Kept in one place so the page titles, the structured data
@@ -990,8 +1044,8 @@ FOUNDER_LINKS = ["https://alomgir-h.netlify.app/", "https://github.com/Alomgir06
                  "https://scholar.google.com/citations?user=6CEwi4cAAAAJ",
                  "https://www.researchgate.net/profile/Alomgir-Hossain-5",
                  "https://www.linkedin.com/in/alomgir-hossain-34839617a/"]
-SITE_SUMMARY = ("MD Lab (MD Lab BD, Molecular Dynamics Laboratory) is a free online molecular dynamics "
-                "simulation platform for students and researchers. Upload a protein or a protein-ligand "
+SITE_SUMMARY = ("MD Lab (MD Lab BD, Molecular Dynamics Laboratory) is a free molecular dynamics simulation "
+                "web server for students and researchers. Upload a protein or a protein-ligand "
                 "complex, run it on a GPU with OpenMM or GROMACS, and get the trajectory, 20+ analyses, "
                 "MM-GBSA binding energy and a PDF report, with nothing to install.")
 templates.env.globals["site_summary"] = SITE_SUMMARY
@@ -1810,6 +1864,10 @@ def llms_text(full: bool = False) -> str:
         f"- [About]({u}/about): why MD Lab exists and who built it",
         f"- [Research publications]({u}/publications): work done with MD Lab",
         f"- [Support]({u}/support): help and contact",
+        "",
+        "## Running MD online, by topic",
+        "",
+    ] + [f"- [{name}]({u}{href}): {desc}" for href, name, desc in SEO.TOOL_LINKS] + [
         "",
         "## How to cite",
         "",

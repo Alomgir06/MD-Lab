@@ -279,7 +279,26 @@ check("robots names AI crawlers", "User-agent: GPTBot" in robots and "User-agent
 check("AI crawlers are also kept out of job pages",
       robots.split("User-agent: GPTBot")[1].count("Disallow: /jobs") == 1)
 home = c.get("/").text
-check("home title names MD Lab BD", "<title>MD Lab BD: Molecular Dynamics Laboratory" in home)
+check("home title names MD Lab BD and the web server", "<title>Free Molecular Dynamics Simulation Web Server Online | MD Lab BD</title>" in home)
+check("home H1 says molecular dynamics simulation web server", "<h1>Free molecular dynamics simulation" in home and "web server for students" in home)
+check("home has FAQPage data", '"@type": "FAQPage"' in home and "Is MD Lab a free molecular dynamics simulation web server?" in home)
+check("home links every search landing page", all(f'href="{p}"' in home for p in A.SEO.PAGES))
+sm = c.get("/sitemap.xml").text
+for p_ in A.SEO.PAGES:
+    r_ = c.get(p_)
+    t_ = r_.text
+    pg = A.SEO.PAGES[p_]
+    check(f"landing {p_} renders", r_.status_code == 200, r_.status_code)
+    check(f"landing {p_} has its title and canonical", f"<title>{pg['title']}</title>" in t_
+          and f'<link rel="canonical" href="https://www.mdlabbd.com{p_}">' in t_)
+    check(f"landing {p_} has no unfilled settings", "{free_ns}" not in t_ and "{max_ns}" not in t_ and "{max_atoms}" not in t_)
+    ld = [json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>', t_, re.S)]
+    check(f"landing {p_} has FAQPage and breadcrumb data",
+          any(g.get("@type") == "FAQPage" for d in ld for g in d.get("@graph", [])) and
+          any(g.get("@type") == "BreadcrumbList" for d in ld for g in d.get("@graph", [])))
+    check(f"landing {p_} is in the sitemap", f"https://www.mdlabbd.com{p_}</loc>" in sm)
+check("Bangla landing page is marked lang=bn", '<html lang="bn">' in c.get("/bn/molecular-dynamics-simulation").text)
+check("llms.txt lists the landing pages", "/gromacs-online" in c.get("/llms.txt").text)
 check("home has a canonical link", '<link rel="canonical" href="https://www.mdlabbd.com/">' in home)
 m = re.search(r'<script type="application/ld\+json">(.*?)</script>', home, re.S)
 check("home has structured data", bool(m))

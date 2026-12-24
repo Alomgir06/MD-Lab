@@ -106,6 +106,7 @@
       <a href="{{ contact.whatsapp }}" target="_blank" rel="noopener"><span class="ci wa">{{ icon('chat', 15) }}</span><span class="ct"><span class="nw">{{ contact.phone_display }}</span><small>WhatsApp</small></span></a>
       <a href="/support"><span class="ci">{{ icon('help', 15) }}</span>Help and support</a></div>
   </div>
+  <nav class="f-topics" aria-label="Run molecular dynamics online"><b>Run MD online:</b>{% for href, name, desc in seo_links %}<a href="{{ href }}"{% if href.startswith('/bn/') %} lang="bn"{% endif %}>{{ name }}</a>{% endfor %}</nav>
   <div class="legal">
     <span class="legal-copy">© Alomgir Hossain 2026. All rights reserved.</span>
     <span class="legal-cite">To cite MD Lab: <a href="{{ citation.doi_url }}" target="_blank" rel="noopener">DOI {{ citation.doi }}</a></span>
